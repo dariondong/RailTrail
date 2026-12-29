@@ -610,22 +610,22 @@ private fun TrainTicket(
     val event = if (dwelling) row.dep else row.eventTime()
     val bigTime = fmtClock(cst(event).minutes)
     val bigTimeLabel = when {
-        dwelling -> "发车"
-        origin -> "始发"
-        terminal -> "到达"
-        else -> "到达"
+        dwelling -> "${station.name} · 发车"
+        origin -> "${station.name} · 始发"
+        terminal -> "${station.name} · 到达"
+        else -> "${station.name} · 到达"
     }
     val countdownLabel = if (dwelling || origin) "距发车" else "距到达"
     val dateText = dayLabel(event, today)
     val arrClock = fmtClock(cst(row.arr).minutes)
     val depClock = fmtClock(cst(row.dep).minutes)
     val stationDetail = when {
-        dwelling -> "${station.name} $arrClock 到 · 停留 ${t.dep[row.k] - t.arr[row.k]} 分"
-        origin -> "${station.name} 始发"
-        terminal -> "${station.name} 到达"
+        dwelling -> "$arrClock 到 · 停留 ${t.dep[row.k] - t.arr[row.k]} 分"
+        origin -> "第 1 站"
+        terminal -> "第 ${t.n} 站"
         else -> {
             val plus = if (cst(row.dep).dayNum > cst(event).dayNum) " +1" else ""
-            "${station.name} $depClock$plus 开"
+            "$depClock$plus 开"
         }
     }
     val countdown = countdownClock(event - now)
@@ -677,7 +677,7 @@ private fun TrainTicket(
                         maxLines = 1,
                     )
                     Spacer(Modifier.height(2.dp))
-                    Text(bigTimeLabel, color = ui.muted, fontSize = 12.sp, maxLines = 1)
+                    Text(bigTimeLabel, color = ui.muted, fontSize = 14.sp, maxLines = 1)
                 }
                 Spacer(Modifier.weight(1f))
                 Column(
