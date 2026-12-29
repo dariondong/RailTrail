@@ -111,6 +111,11 @@ if tap_by_text "车次、车站" any; then
     sleep 2
     shot 05b-subscribe-dialog.png
     capture_ui screens/ui-subscribe-dialog.xml
+    if tap_by_text "部分路段" any; then
+      sleep 1
+      shot 05b2-partial.png
+      capture_ui screens/ui-subscribe-partial.xml
+    fi
     if tap_by_text "确认订阅" any; then
       sleep 8
       shot 05c-subscribed.png
@@ -170,6 +175,11 @@ if tap_by_text "我的" any; then
   sleep 2
   shot 09-me.png
   capture_ui screens/ui-me.xml
+  if tap_by_text "检查并更新数据" any; then
+    sleep 10
+    shot 09b-data-check.png
+    capture_ui screens/ui-data-update.xml
+  fi
   if tap_by_text "深色主题" any; then
     sleep 2
     shot 10-light-me.png

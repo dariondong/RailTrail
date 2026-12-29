@@ -458,14 +458,16 @@ fun HomeTab(
                 )
             }
             items(dwelling, key = { "stop-${it.t.code}-${it.day}-${it.k}-${it.station}" }) { r ->
-                UpcomingTrainRow(
+                TrainHero(
                     vm = vm,
                     ui = ui,
                     theme = theme,
                     row = r,
                     now = now,
                     today = c.dayNum,
-                    modifier = Modifier.animateItem(),
+                    dwelling = true,
+                    label = "当前停靠",
+                    chip = "停靠中",
                 ) {
                     vm.setTime(now)
                     vm.selectTrain(r.t, r.day, fly = false)

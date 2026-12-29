@@ -399,7 +399,20 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         // A selection made from the home / OD tab already requested a camera move
         // (train position, station or route). Do not overwrite it with the
         // country-wide default view when the map tab is opened for the first time.
-        if (selectedTrain != null || selectedStation != null) return
+        if (selectedTrain != null || selectedStation != null) {
+            val train = selectedTrain
+            if (train != null) {
+                val rel = (currentT - dayStartMs(selectedDay)) / 60000.0
+                val state = model?.state(train, rel)
+                if (state != null) camera = focusCamera(state.lon, state.lat, max(camera.zoom, 7.0))
+            } else {
+                val station = selectedStation?.let { model?.stations?.getOrNull(it) }
+                if (station?.lon != null && station.lat != null) {
+                    camera = focusCamera(station.lon, station.lat, max(camera.zoom, 9.0))
+                }
+            }
+            return
+        }
         val w = viewportW
         val h = viewportH
         val compact = w < 720 * density
