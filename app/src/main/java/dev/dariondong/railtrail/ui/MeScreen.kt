@@ -294,7 +294,7 @@ fun MeTab(
 private fun ProfileDialog(vm: RailwayViewModel, ui: UiColors, onDismiss: () -> Unit) {
     var name by remember(vm.profileName) { mutableStateOf(vm.profileName) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) vm.setProfileAvatar(uri)
+        if (uri != null) vm.updateProfileAvatar(uri)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -328,7 +328,7 @@ private fun ProfileDialog(vm: RailwayViewModel, ui: UiColors, onDismiss: () -> U
         },
         confirmButton = {
             TextButton(onClick = {
-                vm.setProfileName(name)
+                vm.updateProfileName(name)
                 onDismiss()
             }) { Text("保存", color = ui.accent) }
         },

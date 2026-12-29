@@ -355,13 +355,13 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         }.getOrNull()
     }
 
-    fun setProfileName(name: String) {
+    fun updateProfileName(name: String) {
         val clean = name.trim().ifEmpty { ProfileStore.DEFAULT_NAME }.take(24)
         profileName = clean
         ProfileStore.saveName(getApplication(), clean)
     }
 
-    fun setProfileAvatar(uri: Uri) {
+    fun updateProfileAvatar(uri: Uri) {
         val app = getApplication<Application>()
         if (ProfileStore.saveAvatar(app, uri)) {
             profileAvatar = decodeAvatar(ProfileStore.avatarFile(app))
