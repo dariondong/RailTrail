@@ -1310,14 +1310,20 @@ private fun OdTransferRow(
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
-        TransferLegRow(o.a, o.x, o.y, baseDay, now, theme, ui, model, onClick)
+        TransferLegRow(o.a, o.x, o.y, baseDay, now, theme, ui, model, "第一程", onClick)
+        val arrive = hmOf(o.a.arr) + plusDay(o.a.arr, d0)
+        val depart = hmOf(o.b.dep) + plusDay(o.b.dep, d0)
         Text(
-            (if (o.x == o.y) "在 $xName 换乘" else "$xName 下车，换到同城的 $yName") + " · 间隔 ${fmtDur(o.wait)}",
+            if (o.x == o.y) {
+                "在 $xName 换乘 · $arrive 到 · $depart 开 · 等待 ${fmtDur(o.wait)}"
+            } else {
+                "$xName 下车（$arrive 到），换到同城 $yName（$depart 开）· 等待 ${fmtDur(o.wait)}"
+            },
             color = ui.accent2,
             fontSize = 11.sp,
             modifier = Modifier.padding(start = 72.dp, top = 1.dp, bottom = 1.dp, end = 12.dp),
         )
-        TransferLegRow(o.b, o.x, o.y, baseDay, now, theme, ui, model, onClick)
+        TransferLegRow(o.b, o.x, o.y, baseDay, now, theme, ui, model, "第二程", onClick)
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border.copy(alpha = 0.6f)))
 }
@@ -1332,6 +1338,7 @@ private fun TransferLegRow(
     theme: RpTheme,
     ui: UiColors,
     model: Model,
+    label: String,
     onClick: (Leg) -> Unit,
 ) {
     val t = leg.t
@@ -1358,7 +1365,7 @@ private fun TransferLegRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                (TRAIN_CLASS_NAMES[t.cls] ?: "") + " · " + if (leg.ka + 1 < leg.kb + 1) "第 ${leg.ka + 1} 站上车、第 ${leg.kb + 1} 站下车" else "",
+                "$label · ${TRAIN_CLASS_NAMES[t.cls] ?: "旅客列车"} · 经停 ${leg.kb - leg.ka - 1} 站",
                 color = ui.faint,
                 fontSize = 10.sp,
                 maxLines = 1,

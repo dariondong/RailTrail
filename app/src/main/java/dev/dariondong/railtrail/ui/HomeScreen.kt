@@ -1009,7 +1009,45 @@ private fun JourneySubscriptionCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(ui.background.copy(alpha = 0.45f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                journey.legs.forEachIndexed { index, leg ->
+                    if (index > 0) {
+                        Text(
+                            "换乘 ${journey.transferStation} · 停留 ${fmtDur(wait)}",
+                            color = ui.accent2,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(start = 36.dp, top = 3.dp, bottom = 3.dp),
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (index == 0) "第一程" else "第二程", color = ui.muted, fontSize = 10.sp, modifier = Modifier.width(38.dp))
+                        Text(leg.code, color = ui.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(46.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${fmtClock(cst(leg.startMs).minutes)} ${leg.startStation} → ${fmtClock(cst(leg.endMs).minutes)} ${leg.endStation}",
+                                color = ui.text,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "${TRAIN_CLASS_NAMES[leg.cls] ?: "旅客列车"} · ${fmtDur((leg.endMs - leg.startMs) / 60000.0)}",
+                                color = ui.muted,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Column(
                 Modifier
                     .fillMaxWidth()
