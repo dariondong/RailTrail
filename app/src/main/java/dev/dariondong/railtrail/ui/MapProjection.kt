@@ -55,6 +55,37 @@ object Projection {
         return doubleArrayOf(lonOf(mx), latOf(my))
     }
 
+    /**
+     * Apply a pinch/pan gesture around the screen point [centroidX], [centroidY].
+     *
+     * The previous implementation mixed world pixels at the old zoom with a
+     * camera position expressed at the new zoom, so zooming drifted the map
+     * towards the top-left. Keep both the old and new scale in the formula.
+     */
+    fun applyGesture(
+        camera: MapCamera,
+        w: Int,
+        h: Int,
+        centroidX: Double,
+        centroidY: Double,
+        panX: Double,
+        panY: Double,
+        zoomFactor: Double,
+    ): MapCamera {
+        if (w <= 0 || h <= 0) return camera
+        val factor = if (zoomFactor.isFinite() && zoomFactor > 0.0) zoomFactor else 1.0
+        val newZoom = (camera.zoom + ln(factor) / ln(2.0)).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val oldWorld = worldSize(camera.zoom)
+        val newWorld = worldSize(newZoom)
+        val qx = centroidX - w / 2.0
+        val qy = centroidY - h / 2.0
+        // A world point at q in the old camera must end up at q + pan, while
+        // the scale changes from oldWorld to newWorld.
+        val cx = mercX(camera.lon) + qx / oldWorld - (qx + panX) / newWorld
+        val cy = mercY(camera.lat) + qy / oldWorld - (qy + panY) / newWorld
+        return MapCamera(lonOf(cx), latOf(cy), newZoom)
+    }
+
     data class Fit(
         val camera: MapCamera,
     )

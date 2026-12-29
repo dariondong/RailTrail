@@ -292,18 +292,17 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
 
     fun onMapGesture(centroid: Offset, pan: Offset, zoom: Float, w: Int, h: Int) {
         flyJob?.cancel()
-        if (pan != Offset.Zero) follow = false
-        val old = camera
-        val ws = Projection.worldSize(old.zoom)
-        val cx = Projection.mercX(old.lon) * ws
-        val cy = Projection.mercY(old.lat) * ws
-        val wx = cx + (centroid.x - w / 2.0)
-        val wy = cy + (centroid.y - h / 2.0)
-        val newZoom = (old.zoom + ln(zoom.toDouble()) / ln(2.0)).coerceIn(Projection.MIN_ZOOM, Projection.MAX_ZOOM)
-        val nws = Projection.worldSize(newZoom)
-        val ncx = (wx - pan.x) - (centroid.x - w / 2.0)
-        val ncy = (wy - pan.y) - (centroid.y - h / 2.0)
-        camera = MapCamera(Projection.lonOf(ncx / nws), Projection.latOf(ncy / nws), newZoom)
+        if (pan != Offset.Zero || zoom != 1f) follow = false
+        camera = Projection.applyGesture(
+            camera = camera,
+            w = w,
+            h = h,
+            centroidX = centroid.x.toDouble(),
+            centroidY = centroid.y.toDouble(),
+            panX = pan.x.toDouble(),
+            panY = pan.y.toDouble(),
+            zoomFactor = zoom.toDouble(),
+        )
     }
 
     fun flyTo(lon: Double, lat: Double, zoom: Double, durationMs: Long = 450) {

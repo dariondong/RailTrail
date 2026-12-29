@@ -5,6 +5,27 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -75,6 +96,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -188,7 +210,26 @@ fun RootScreen(vm: RailwayViewModel) {
         } else {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (tab) {
+                    AnimatedContent(
+                        targetState = tab,
+                        transitionSpec = {
+                            val forward = targetState.ordinal > initialState.ordinal
+                            (
+                                fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                    slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { full ->
+                                        if (forward) full / 8 else -full / 8
+                                    }
+                            ).togetherWith(
+                                fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                                    slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { full ->
+                                        if (forward) -full / 10 else full / 10
+                                    }
+                            )
+                        },
+                        label = "tab-content",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { current ->
+                    when (current) {
                         AppTab.HOME -> HomeTab(
                             vm = vm,
                             ui = ui,
@@ -244,6 +285,7 @@ fun RootScreen(vm: RailwayViewModel) {
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                    }
                 }
                 BottomNav(selected = tab, ui = ui) { newTab ->
                     focusManager.clearFocus()
@@ -275,7 +317,16 @@ private fun BottomNav(selected: AppTab, ui: UiColors, onSelect: (AppTab) -> Unit
             ) {
                 for (tab in AppTab.entries) {
                     val isSelected = tab == selected
-                    val color = if (isSelected) ui.accent else ui.muted
+                    val color by animateColorAsState(
+                        targetValue = if (isSelected) ui.accent else ui.muted,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "nav-color",
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.12f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "nav-scale",
+                    )
                     val icon = when (tab) {
                         AppTab.HOME -> Icons.Filled.Home
                         AppTab.MAP -> Icons.Filled.Place
@@ -291,7 +342,7 @@ private fun BottomNav(selected: AppTab, ui: UiColors, onSelect: (AppTab) -> Unit
                             .padding(vertical = 6.dp),
                     ) {
                         if (tab == AppTab.OD) {
-                            Canvas(Modifier.size(23.dp)) {
+                            Canvas(Modifier.size(23.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
                                 val sw = 2.dp.toPx()
                                 val cap = androidx.compose.ui.graphics.StrokeCap.Round
                                 drawLine(color, Offset(size.width * 0.20f, size.height * 0.34f), Offset(size.width * 0.82f, size.height * 0.34f), strokeWidth = sw, cap = cap)
@@ -300,7 +351,12 @@ private fun BottomNav(selected: AppTab, ui: UiColors, onSelect: (AppTab) -> Unit
                                 drawLine(color, Offset(size.width * 0.34f, size.height * 0.80f), Offset(size.width * 0.18f, size.height * 0.66f), strokeWidth = sw, cap = cap)
                             }
                         } else {
-                            Icon(icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(23.dp))
+                            Icon(
+                                icon,
+                                contentDescription = tab.label,
+                                tint = color,
+                                modifier = Modifier.size(23.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                            )
                         }
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -337,6 +393,11 @@ private fun MapTab(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val compact = maxWidth < 720.dp
                 val maxH = maxHeight
+                val statsWidth by animateDpAsState(
+                    targetValue = if (vm.statsExpanded) 260.dp else 178.dp,
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    label = "stats-width",
+                )
 
                 val kind = when {
                     vm.selectedTrain != null -> 1
@@ -347,46 +408,65 @@ private fun MapTab(
 
                 // Keep the map readable: hide the statistics card while a detail
                 // sheet is open, exactly like the web version does on phones.
-                if (kind == 0) {
+                AnimatedVisibility(
+                    visible = kind == 0,
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(200)),
+                    exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.92f, animationSpec = tween(160)),
+                    modifier = if (compact) {
+                        Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 104.dp)
+                    } else {
+                        Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp)
+                    },
+                ) {
                     StatsCard(
                         vm = vm,
                         ui = ui,
                         compact = compact,
                         onAbout = onAbout,
-                        modifier = if (compact) {
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 8.dp, bottom = 104.dp)
-                                .width(if (vm.statsExpanded) 260.dp else 178.dp)
-                        } else {
-                            Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp).width(252.dp)
-                        },
+                        modifier = Modifier.width(if (compact) statsWidth else 252.dp),
                     )
                 }
 
-                if (kind != 0) {
-                    val panelModifier: Modifier = if (compact) {
-                        if (kind == 3) {
-                            val h = (maxH - 264.dp).coerceAtLeast(240.dp)
-                            Modifier.align(Alignment.TopStart).padding(start = 8.dp, end = 8.dp, top = 96.dp).fillMaxWidth().height(h)
-                        } else {
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(start = 8.dp, end = 8.dp, bottom = 106.dp)
-                                .fillMaxWidth()
-                                .heightIn(max = maxH * 0.36f)
+                AnimatedContent(
+                    targetState = kind,
+                    transitionSpec = {
+                        (
+                            fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 14 }
+                        ).togetherWith(
+                            fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                                slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 14 }
+                        )
+                    },
+                    label = "map-panel",
+                    modifier = Modifier.fillMaxSize(),
+                ) { k ->
+                    if (k != 0) {
+                        Box(Modifier.fillMaxSize()) {
+                            val panelModifier: Modifier = if (compact) {
+                                if (k == 3) {
+                                    val h = (maxH - 264.dp).coerceAtLeast(240.dp)
+                                    Modifier.align(Alignment.TopStart).padding(start = 8.dp, end = 8.dp, top = 96.dp).fillMaxWidth().height(h)
+                                } else {
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(start = 8.dp, end = 8.dp, bottom = 106.dp)
+                                        .fillMaxWidth()
+                                        .heightIn(max = maxH * 0.36f)
+                                }
+                            } else {
+                                if (k == 3) {
+                                    Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 96.dp).width(420.dp).height((maxH - 260.dp).coerceAtLeast(300.dp))
+                                } else {
+                                    Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 96.dp).width(380.dp).heightIn(max = (maxH - 260.dp).coerceAtLeast(300.dp))
+                                }
+                            }
+                            when (k) {
+                                1 -> TrainPanel(vm, ui, panelModifier)
+                                2 -> StationPanel(vm, ui, panelModifier, onOdFrom = onOdFromStation, onOdTo = onOdToStation)
+                                3 -> OdPanel(vm, ui, panelModifier)
+                            }
                         }
-                    } else {
-                        if (kind == 3) {
-                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 96.dp).width(420.dp).height((maxH - 260.dp).coerceAtLeast(300.dp))
-                        } else {
-                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 96.dp).width(380.dp).heightIn(max = (maxH - 260.dp).coerceAtLeast(300.dp))
-                        }
-                    }
-                    when (kind) {
-                        1 -> TrainPanel(vm, ui, panelModifier)
-                        2 -> StationPanel(vm, ui, panelModifier, onOdFrom = onOdFromStation, onOdTo = onOdToStation)
-                        3 -> OdPanel(vm, ui, panelModifier)
                     }
                 }
 
@@ -544,7 +624,7 @@ private fun StatsCard(vm: RailwayViewModel, ui: UiColors, compact: Boolean, onAb
     val classes = remember(m) { Model.CLASS_ORDER.filter { c -> m.trains.any { it.cls == c } }.toList() }
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.animateContentSize(tween(220, easing = FastOutSlowInEasing)),
         shape = RoundedCornerShape(12.dp),
         color = ui.cardSolid,
         border = BorderStroke(1.dp, ui.border),
@@ -783,7 +863,11 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
                     }, ui)
                 }
             }
-            if (compact && showSpeeds) {
+            AnimatedVisibility(
+                visible = compact && showSpeeds,
+                enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(160)),
+            ) {
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     SpeedRow(vm, ui, compact = true) { showSpeeds = false }
                 }
