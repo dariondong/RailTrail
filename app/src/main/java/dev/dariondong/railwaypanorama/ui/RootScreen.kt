@@ -34,10 +34,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -53,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,10 +111,18 @@ private fun speedLabel(s: Int): String = when (s) {
 
 private fun countFormat(n: Int): String = NumberFormat.getIntegerInstance().format(n)
 
+enum class AppTab(val label: String) {
+    HOME("首页"),
+    MAP("全景"),
+    OD("站到站"),
+    ME("我的"),
+}
+
 @Composable
 fun RootScreen(vm: RailwayViewModel) {
     val ui = uiColors(vm.theme)
     val view = LocalView.current
+    val focusManager = LocalFocusManager.current
     DisposableEffect(vm.theme) {
         val window = (view.context as? Activity)?.window
         if (window != null) {
@@ -120,85 +133,116 @@ fun RootScreen(vm: RailwayViewModel) {
         onDispose { }
     }
     var showAbout by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(AppTab.HOME) }
 
-    BackHandler(enabled = vm.selectedTrain != null || vm.selectedStation != null || vm.od.open) {
-        vm.clearSelection()
+    val onQueryChange: (String) -> Unit = { q ->
+        query = q
+        searchOpen = q.isNotBlank()
+    }
+    val handlePick: (SearchItem) -> Unit = { item ->
+        focusManager.clearFocus()
+        searchOpen = false
+        when (item) {
+            is SearchItem.SearchTrain -> {
+                vm.selectTrain(item.t)
+                query = item.t.code
+                tab = AppTab.MAP
+            }
+            is SearchItem.SearchStation -> {
+                vm.selectStation(item.s.i)
+                query = item.s.name
+                tab = AppTab.MAP
+            }
+            is SearchItem.SearchOd -> {
+                query = ""
+                vm.openOdPanel()
+                vm.setOdPlace(0, item.a)
+                vm.setOdPlace(1, item.b)
+                tab = AppTab.OD
+            }
+        }
+    }
+
+    LaunchedEffect(tab) {
+        vm.setMapActive(tab == AppTab.MAP)
+    }
+
+    val mapPanelOpen = tab == AppTab.MAP &&
+        (vm.selectedTrain != null || vm.selectedStation != null || vm.od.open)
+    BackHandler(enabled = searchOpen || mapPanelOpen || tab != AppTab.HOME || query.isNotBlank()) {
+        when {
+            searchOpen -> searchOpen = false
+            mapPanelOpen -> vm.clearSelection()
+            tab != AppTab.HOME -> tab = AppTab.HOME
+            query.isNotBlank() -> query = ""
+        }
     }
 
     Box(Modifier.fillMaxSize().background(ui.background)) {
-        MapView(vm, Modifier.fillMaxSize())
-
         if (vm.loading) {
             LoadingScreen(vm, ui)
         } else if (vm.error != null) {
             ErrorScreen(vm, ui)
         } else {
-            Box(Modifier.fillMaxSize().systemBarsPadding()) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val compact = maxWidth < 720.dp
-                    val maxH = maxHeight
-
-                    StatsCard(
-                        vm = vm,
-                        ui = ui,
-                        compact = compact,
-                        onAbout = { showAbout = true },
-                        modifier = if (compact) {
-                            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 154.dp).width(260.dp)
-                        } else {
-                            Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp).width(252.dp)
-                        },
-                    )
-
-                    val kind = when {
-                        vm.selectedTrain != null -> 1
-                        vm.selectedStation != null -> 2
-                        vm.od.open -> 3
-                        else -> 0
-                    }
-                    if (kind != 0) {
-                        val panelModifier: Modifier = if (compact) {
-                            if (kind == 3) {
-                                val h = (maxH - 264.dp).coerceAtLeast(240.dp)
-                                Modifier.align(Alignment.TopStart).padding(start = 8.dp, end = 8.dp, top = 112.dp).fillMaxWidth().height(h)
-                            } else {
-                                Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 146.dp).fillMaxWidth().heightIn(max = maxH * 0.46f)
-                            }
-                        } else {
-                            if (kind == 3) {
-                                Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 112.dp).width(420.dp).height((maxH - 260.dp).coerceAtLeast(300.dp))
-                            } else {
-                                Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 112.dp).width(380.dp).heightIn(max = (maxH - 260.dp).coerceAtLeast(300.dp))
-                            }
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (tab) {
+                        AppTab.HOME -> HomeTab(
+                            vm = vm,
+                            ui = ui,
+                            query = query,
+                            onQueryChange = onQueryChange,
+                            searchOpen = searchOpen,
+                            onSearchOpenChange = { searchOpen = it },
+                            onPickSearch = handlePick,
+                            onOpenMap = {
+                                vm.hideOdOverlay()
+                                tab = AppTab.MAP
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        AppTab.MAP -> MapTab(
+                            vm = vm,
+                            ui = ui,
+                            query = query,
+                            onQueryChange = onQueryChange,
+                            searchOpen = searchOpen,
+                            onSearchOpenChange = { searchOpen = it },
+                            onPickSearch = handlePick,
+                            onOpenOd = { tab = AppTab.OD },
+                            onAbout = { showAbout = true },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        AppTab.OD -> Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                            OdPanel(
+                                vm = vm,
+                                ui = ui,
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp),
+                                showClose = false,
+                                onPickLeg = { leg ->
+                                    vm.pickOdLeg(leg)
+                                    query = ""
+                                    searchOpen = false
+                                    tab = AppTab.MAP
+                                },
+                            )
                         }
-                        when (kind) {
-                            1 -> TrainPanel(vm, ui, panelModifier)
-                            2 -> StationPanel(vm, ui, panelModifier)
-                            3 -> OdPanel(vm, ui, panelModifier)
-                        }
+                        AppTab.ME -> MeTab(
+                            vm = vm,
+                            ui = ui,
+                            onAbout = { showAbout = true },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
-
-                    TimeBar(
-                        vm = vm,
-                        ui = ui,
-                        compact = compact,
-                        modifier = if (compact) {
-                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
-                        } else {
-                            Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp).widthIn(max = 980.dp).fillMaxWidth()
-                        },
-                    )
-
-                    TopBar(
-                        vm = vm,
-                        ui = ui,
-                        compact = compact,
-                        modifier = if (compact) {
-                            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
-                        } else {
-                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 16.dp).width(404.dp)
-                        },
-                    )
+                }
+                BottomNav(selected = tab, ui = ui) { newTab ->
+                    focusManager.clearFocus()
+                    query = ""
+                    searchOpen = false
+                    if (newTab == AppTab.MAP) vm.hideOdOverlay()
+                    tab = newTab
                 }
             }
         }
@@ -206,6 +250,142 @@ fun RootScreen(vm: RailwayViewModel) {
 
     if (showAbout) {
         AboutDialog(vm, ui) { showAbout = false }
+    }
+}
+
+@Composable
+private fun BottomNav(selected: AppTab, ui: UiColors, onSelect: (AppTab) -> Unit) {
+    Surface(color = ui.cardSolid, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+        Column {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (tab in AppTab.entries) {
+                    val isSelected = tab == selected
+                    val color = if (isSelected) ui.accent else ui.muted
+                    val icon = when (tab) {
+                        AppTab.HOME -> Icons.Filled.Home
+                        AppTab.MAP -> Icons.Filled.Place
+                        AppTab.OD -> Icons.Filled.Search
+                        AppTab.ME -> Icons.Filled.Person
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelect(tab) }
+                            .padding(vertical = 6.dp),
+                    ) {
+                        Icon(icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            tab.label,
+                            color = color,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapTab(
+    vm: RailwayViewModel,
+    ui: UiColors,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    searchOpen: Boolean,
+    onSearchOpenChange: (Boolean) -> Unit,
+    onPickSearch: (SearchItem) -> Unit,
+    onOpenOd: () -> Unit,
+    onAbout: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        MapView(vm, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val compact = maxWidth < 720.dp
+                val maxH = maxHeight
+
+                StatsCard(
+                    vm = vm,
+                    ui = ui,
+                    compact = compact,
+                    onAbout = onAbout,
+                    modifier = if (compact) {
+                        Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 154.dp).width(260.dp)
+                    } else {
+                        Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp).width(252.dp)
+                    },
+                )
+
+                val kind = when {
+                    vm.selectedTrain != null -> 1
+                    vm.selectedStation != null -> 2
+                    vm.od.open -> 3
+                    else -> 0
+                }
+                if (kind != 0) {
+                    val panelModifier: Modifier = if (compact) {
+                        if (kind == 3) {
+                            val h = (maxH - 264.dp).coerceAtLeast(240.dp)
+                            Modifier.align(Alignment.TopStart).padding(start = 8.dp, end = 8.dp, top = 112.dp).fillMaxWidth().height(h)
+                        } else {
+                            Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 146.dp).fillMaxWidth().heightIn(max = maxH * 0.46f)
+                        }
+                    } else {
+                        if (kind == 3) {
+                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 112.dp).width(420.dp).height((maxH - 260.dp).coerceAtLeast(300.dp))
+                        } else {
+                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 112.dp).width(380.dp).heightIn(max = (maxH - 260.dp).coerceAtLeast(300.dp))
+                        }
+                    }
+                    when (kind) {
+                        1 -> TrainPanel(vm, ui, panelModifier)
+                        2 -> StationPanel(vm, ui, panelModifier)
+                        3 -> OdPanel(vm, ui, panelModifier)
+                    }
+                }
+
+                TimeBar(
+                    vm = vm,
+                    ui = ui,
+                    compact = compact,
+                    modifier = if (compact) {
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+                    } else {
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp).widthIn(max = 980.dp).fillMaxWidth()
+                    },
+                )
+
+                TopBar(
+                    vm = vm,
+                    ui = ui,
+                    compact = compact,
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    searchOpen = searchOpen,
+                    onSearchOpenChange = onSearchOpenChange,
+                    onPickSearch = onPickSearch,
+                    onOpenOd = onOpenOd,
+                    modifier = if (compact) {
+                        Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+                    } else {
+                        Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 16.dp).width(404.dp)
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -236,29 +416,19 @@ private fun ErrorScreen(vm: RailwayViewModel, ui: UiColors) {
 }
 
 @Composable
-private fun AppLogo(size: Dp, ui: UiColors) {
-    Canvas(Modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(ui.logoBg)) {
-        val w = this.size.width
-        val h = this.size.height
-        val stroke = w * 0.075f
-        val p1 = Path().apply {
-            moveTo(w * 0.16f, h * 0.72f)
-            cubicTo(w * 0.38f, h * 0.46f, w * 0.56f, h * 0.42f, w * 0.84f, h * 0.30f)
-        }
-        drawPath(p1, ui.railHsr, style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-        val p2 = Path().apply {
-            moveTo(w * 0.16f, h * 0.84f)
-            cubicTo(w * 0.42f, h * 0.66f, w * 0.62f, h * 0.62f, w * 0.84f, h * 0.50f)
-        }
-        drawPath(p2, ui.muted.copy(alpha = 0.6f), style = Stroke(width = stroke * 0.6f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-        drawCircle(Color(0xFFFF4D4F), radius = w * 0.105f, center = Offset(w * 0.58f, h * 0.42f))
-    }
-}
-
-@Composable
-private fun TopBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifier: Modifier = Modifier) {
+private fun TopBar(
+    vm: RailwayViewModel,
+    ui: UiColors,
+    compact: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    searchOpen: Boolean,
+    onSearchOpenChange: (Boolean) -> Unit,
+    onPickSearch: (SearchItem) -> Unit,
+    onOpenOd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val m = vm.model ?: return
-    var query by rememberSaveable { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
     val meta = m.meta
     val range = "${meta.dates.first().substring(5).replace('-', '/')}–${meta.dates.last().substring(5).replace('-', '/')}"
@@ -287,16 +457,18 @@ private fun TopBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifie
                         vm = vm,
                         ui = ui,
                         query = query,
-                        onQueryChange = { query = it },
+                        onQueryChange = onQueryChange,
+                        onSearch = { results.firstOrNull()?.let(onPickSearch) },
+                        onFocus = { if (query.isNotBlank()) onSearchOpenChange(true) },
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(6.dp))
                     SmallButton(
                         text = "站到站",
                         onClick = {
-                            query = ""
+                            onQueryChange("")
                             focusManager.clearFocus()
-                            vm.openOdPanel()
+                            onOpenOd()
                         },
                         ui = ui,
                         height = 34.dp,
@@ -304,7 +476,7 @@ private fun TopBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifie
                 }
             }
         }
-        if (query.isNotBlank()) {
+        if (searchOpen && query.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -312,159 +484,14 @@ private fun TopBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifie
                 border = BorderStroke(1.dp, ui.border),
                 shadowElevation = 10.dp,
             ) {
-                if (results.isEmpty()) {
-                    Text("没有找到匹配的车次或车站", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(14.dp))
-                } else {
-                    androidx.compose.foundation.lazy.LazyColumn(
-                        Modifier.fillMaxWidth().heightIn(max = 340.dp),
-                    ) {
-                        itemsIndexed(results) { idx, item ->
-                            val type = when (item) {
-                                is SearchItem.SearchTrain -> "车次"
-                                is SearchItem.SearchStation -> "车站"
-                                is SearchItem.SearchOd -> "站到站"
-                            }
-                            val prevType = results.getOrNull(idx - 1)?.let {
-                                when (it) {
-                                    is SearchItem.SearchTrain -> "车次"
-                                    is SearchItem.SearchStation -> "车站"
-                                    is SearchItem.SearchOd -> "站到站"
-                                }
-                            }
-                            Column(Modifier.fillMaxWidth()) {
-                                if (type != prevType) {
-                                    Text(type, color = ui.faint, fontSize = 10.sp, modifier = Modifier.padding(start = 10.dp, top = 6.dp, bottom = 2.dp))
-                                }
-                                SearchResultRow(item, vm, m, ui) {
-                                    focusManager.clearFocus()
-                                    when (item) {
-                                        is SearchItem.SearchTrain -> {
-                                            vm.selectTrain(item.t)
-                                            query = item.t.code
-                                        }
-                                        is SearchItem.SearchStation -> {
-                                            vm.selectStation(item.s.i)
-                                            query = item.s.name
-                                        }
-                                        is SearchItem.SearchOd -> {
-                                            query = ""
-                                            vm.openOdPanel()
-                                            vm.setOdPlace(0, item.a)
-                                            vm.setOdPlace(1, item.b)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchBox(vm: RailwayViewModel, ui: UiColors, query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        textStyle = TextStyle(color = ui.text, fontSize = 13.sp),
-        cursorBrush = SolidColor(ui.accent),
-        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-        modifier = modifier,
-        decorationBox = { inner ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ui.input)
-                    .border(1.dp, ui.border, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = ui.muted, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text("车次、车站，或“北京到上海”", color = ui.faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    inner()
-                }
-                if (query.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .clickable { onQueryChange("") },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = "清除", tint = ui.muted, modifier = Modifier.size(14.dp))
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun SearchResultRow(item: SearchItem, vm: RailwayViewModel, m: Model, ui: UiColors, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when (item) {
-            is SearchItem.SearchTrain -> {
-                val t = item.t
-                TrainBadge(t.code, t.cls, vm.theme, ui)
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name}",
-                        color = ui.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "${fmtClock(t.dep[0].toDouble())} 开 · ${fmtClock(t.arr[t.n - 1].toDouble())}${plusDayMark(t.arr[t.n - 1])} 到 · 全程 ${fmtDur(t.end - t.start)}",
-                        color = ui.muted,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(if (item.todayRuns) "今日开行" else "今日不开", color = ui.muted, fontSize = 10.sp)
-            }
-            is SearchItem.SearchStation -> {
-                val s = item.s
-                Column(Modifier.weight(1f)) {
-                    Text(s.name, color = ui.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        listOfNotNull(
-                            s.city.ifEmpty { null },
-                            s.tele.ifEmpty { null },
-                            if (s.flag == 2) "位置为推算" else if (s.flag == 0) "无坐标" else null,
-                        ).joinToString(" · "),
-                        color = ui.muted,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text("日均 ${s.rank} 趟", color = ui.muted, fontSize = 10.sp)
-            }
-            is SearchItem.SearchOd -> {
-                Column(Modifier.weight(1f)) {
-                    Text("${item.a.text} → ${item.b.text}", color = ui.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("两地之间的直达车次和中转方案", color = ui.muted, fontSize = 11.sp)
-                }
-                Text("站到站", color = ui.accent, fontSize = 10.sp)
+                SearchResultsPanel(
+                    vm = vm,
+                    ui = ui,
+                    results = results,
+                    onPick = { focusManager.clearFocus(); onPickSearch(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    limit = 6,
+                )
             }
         }
     }

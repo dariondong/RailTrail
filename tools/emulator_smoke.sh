@@ -49,16 +49,31 @@ tap_by_text() {
 }
 
 adb shell am start -W -n dev.dariondong.railwaypanorama/.MainActivity
-sleep 15
-dismiss_anr
+sleep 8
+shot 00-loading.png
+# The first launch parses the bundled 12 MB snapshot on the emulator; wait up
+# to about two minutes for the map UI to appear.
+loaded=0
+for i in 1 2 3 4 5 6 7 8; do
+  dismiss_anr
+  capture_ui /tmp/ui-wait.xml
+  if grep -q "列在途" /tmp/ui-wait.xml; then
+    loaded=1
+    break
+  fi
+  sleep 10
+done
+if [ "${loaded}" != "1" ]; then
+  echo "map UI did not appear in time" >&2
+  shot 00-still-loading.png
+  adb logcat -d -t 600 > screens/logcat-tail.txt 2>&1 || true
+  exit 1
+fi
+sleep 4
 shot 01-home.png
 capture_ui screens/ui-home.xml
-if ! grep -q "中国铁路全景" screens/ui-home.xml; then
-  echo "home screen text not found; app may still be loading"
-fi
-if ! grep -q "列在途" screens/ui-home.xml; then
-  echo "train count text not found"
-fi
+grep -q "中国铁路全景" screens/ui-home.xml || echo "home title text not found"
+grep -q "列在途" screens/ui-home.xml || echo "train count text not found"
 
 # Search for a train and open it.
 if tap_by_text "车次、车站" any; then
@@ -112,9 +127,11 @@ if tap_by_text "站到站" top; then
     adb shell input keyevent KEYCODE_BACK
     sleep 1
   fi
-  adb shell input keyevent KEYCODE_BACK
-  sleep 1
 fi
+
+# Bring the app back to the foreground before map gestures.
+adb shell am start -W -n dev.dariondong.railwaypanorama/.MainActivity >/dev/null 2>&1 || true
+sleep 3
 
 # Map gestures and theme toggle.
 adb shell input swipe 540 1200 700 1000 300

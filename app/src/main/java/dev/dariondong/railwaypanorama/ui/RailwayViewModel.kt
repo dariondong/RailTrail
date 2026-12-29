@@ -121,6 +121,9 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var playbackSpeed by mutableStateOf(240)
     var playbackOf by mutableStateOf<Train?>(null)
 
+    var homePlace by mutableStateOf<Place?>(null)
+    var mapActive by mutableStateOf(false)
+
     var selectedTrain by mutableStateOf<Train?>(null)
     var selectedDay by mutableStateOf(0)
     var selectedLeg by mutableStateOf<IntArray?>(null)
@@ -150,6 +153,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                 val b = withContext(Dispatchers.IO) { BasemapLoader.load(open) }
                 model = m
                 basemap = b
+                homePlace = resolveHomePlace(m)
                 loading = false
                 tryInitialFit()
                 startTicker()
@@ -186,7 +190,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                             dirty = true
                         }
                     }
-                    if (follow) {
+                    if (follow && mapActive) {
                         val t = selectedTrain
                         if (t != null) {
                             val rel = (currentT - dayStartMs(selectedDay)) / 60000.0
@@ -198,14 +202,16 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                 }
-                if (playing && up - lastCompute >= 100) {
+                if (mapActive && playing && up - lastCompute >= 100) {
                     compute(currentT)
                     lastCompute = up
                 }
                 if (dirty) {
-                    compute(currentT)
+                    if (mapActive) {
+                        compute(currentT)
+                        lastCompute = up
+                    }
                     dirty = false
-                    lastCompute = up
                 }
                 if (up - lastUi >= 100) {
                     timeMs = currentT
@@ -417,6 +423,44 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stepTime(deltaMs: Long) = setTime(currentT + deltaMs)
+
+    private fun resolveHomePlace(m: Model): Place? {
+        val key = prefs.getString("homePlaceKey", "") ?: ""
+        if (key.isEmpty()) return null
+        return when {
+            key.startsWith("C:") -> {
+                val name = key.substring(2)
+                if ((m.cityStations[name]?.size ?: 0) > 0) m.cityPlace(name) else null
+            }
+            key.startsWith("S:") -> {
+                val name = key.substring(2)
+                m.stationByName[name]?.let { m.stationPlace(it.i) }
+            }
+            else -> null
+        }
+    }
+
+    fun setHomePlace(p: Place?) {
+        homePlace = p
+        prefs.edit().putString("homePlaceKey", p?.key ?: "").apply()
+    }
+
+    fun openHomePlaceOnMap() {
+        val p = homePlace ?: return
+        val m = model ?: return
+        val i = if (p.type == "city") m.cityStations[p.name]?.firstOrNull() else p.set.firstOrNull()
+        if (i != null) selectStation(i)
+    }
+
+    fun setMapActive(active: Boolean) {
+        if (mapActive == active) return
+        mapActive = active
+        if (active) dirty = true
+    }
+
+    fun hideOdOverlay() {
+        if (od.open) od = od.copy(open = false)
+    }
 
     fun clearSelection() {
         selectedTrain = null

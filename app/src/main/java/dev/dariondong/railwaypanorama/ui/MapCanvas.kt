@@ -453,7 +453,7 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
         if (sel != null) {
             val rel = (vm.timeMs - dayStartMs(vm.selectedDay)) / 60000.0
             for (k in 0 until sel.n) {
-                val s = self[sel.st[sel.st[k]]]
+                val s = self[sel.st[k]]
                 if (s.lon == null || s.lat == null || sel.dist[k] < 0) continue
                 val p = Projection.project(camera, size.width.toInt(), size.height.toInt(), s.lon, s.lat)
                 val passed = sel.dep[k] < rel

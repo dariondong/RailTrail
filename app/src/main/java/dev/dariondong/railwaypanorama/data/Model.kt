@@ -116,6 +116,7 @@ data class BoardRow(
     val arr: Long,
     val dep: Long,
     val ref: Long,
+    val station: Int = -1,
 )
 
 data class TransferOption(

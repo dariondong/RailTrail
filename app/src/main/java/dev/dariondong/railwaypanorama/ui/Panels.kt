@@ -459,7 +459,13 @@ private fun odFilterMatches(t: dev.dariondong.railwaypanorama.data.Train, filter
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OdPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier) {
+fun OdPanel(
+    vm: RailwayViewModel,
+    ui: UiColors,
+    modifier: Modifier = Modifier,
+    showClose: Boolean = true,
+    onPickLeg: (Leg) -> Unit = { vm.pickOdLeg(it) },
+) {
     val m = vm.model ?: return
     val od = vm.od
     val theme = vm.theme
@@ -478,7 +484,7 @@ fun OdPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier) {
         LazyColumn(Modifier.fillMaxWidth().fillMaxHeight()) {
             item {
                 Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 6.dp)) {
-                    PanelHeader("站到站查询", ui, { vm.clearSelection() })
+                    PanelHeader("站到站查询", ui, { vm.clearSelection() }, showClose = showClose)
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             PlaceField("出发", od.from?.text ?: "", "车站或城市，如 北京、bjn", ui) { picker = 0 }
@@ -593,7 +599,7 @@ fun OdPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier) {
                 if (list.isEmpty()) {
                     item { OdEmpty(if (direct.isEmpty()) "这一天没有直达车次。" else "没有符合筛选条件的车次。", ui) }
                 }
-                itemsIndexed(list) { _, leg -> OdLegRow(leg, day, vm.timeMs, theme, ui, m) { vm.pickOdLeg(leg) } }
+                itemsIndexed(list) { _, leg -> OdLegRow(leg, day, vm.timeMs, theme, ui, m) { onPickLeg(leg) } }
 
                 if (od.xferShown) {
                     item {
@@ -617,7 +623,7 @@ fun OdPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier) {
                     } else if (xs.isEmpty()) {
                         item { OdEmpty("没有找到换乘一次能到达的方案，可能需要换乘两次以上。", ui) }
                     } else {
-                        itemsIndexed(xs) { _, o -> OdTransferRow(o, day, vm.timeMs, theme, ui, m) { vm.pickOdLeg(it) } }
+                        itemsIndexed(xs) { _, o -> OdTransferRow(o, day, vm.timeMs, theme, ui, m) { onPickLeg(it) } }
                     }
                 } else {
                     item {
@@ -808,7 +814,7 @@ private fun TransferLegRow(
 }
 
 @Composable
-private fun PlacePickerDialog(title: String, vm: RailwayViewModel, ui: UiColors, onPick: (Place) -> Unit, onDismiss: () -> Unit) {
+fun PlacePickerDialog(title: String, vm: RailwayViewModel, ui: UiColors, onPick: (Place) -> Unit, onDismiss: () -> Unit) {
     val m = vm.model ?: return
     var query by remember { mutableStateOf("") }
     val candidates = remember(query) { m.placeCandidates(query, 12) }

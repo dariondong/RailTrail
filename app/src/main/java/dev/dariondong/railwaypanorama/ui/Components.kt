@@ -1,5 +1,6 @@
 package dev.dariondong.railwaypanorama.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,7 +115,7 @@ fun OutlinePill(text: String, onClick: () -> Unit, ui: UiColors, color: Color = 
 }
 
 @Composable
-fun PanelHeader(title: String, ui: UiColors, onClose: () -> Unit, badge: (@Composable () -> Unit)? = null) {
+fun PanelHeader(title: String, ui: UiColors, onClose: () -> Unit, badge: (@Composable () -> Unit)? = null, showClose: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         if (badge != null) {
             badge()
@@ -126,35 +130,44 @@ fun PanelHeader(title: String, ui: UiColors, onClose: () -> Unit, badge: (@Compo
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Box(
-            Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onClose() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("×", color = ui.muted, fontSize = 20.sp)
+        if (showClose) {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onClose() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("×", color = ui.muted, fontSize = 20.sp)
+            }
+        } else {
+            Spacer(Modifier.size(28.dp))
         }
     }
 }
 
 fun plusDayMark(min: Int): String = if (min >= 1440) "+${min / 1440}" else ""
 
-fun computeBoardRows(model: Model, stationIndex: Int, dayNum: Int): List<BoardRow> {
+fun computeBoardRows(model: Model, stationIndex: Int, dayNum: Int): List<BoardRow> =
+    computeBoardRows(model, listOf(stationIndex), dayNum)
+
+fun computeBoardRows(model: Model, stationIndices: Collection<Int>, dayNum: Int): List<BoardRow> {
     val rows = ArrayList<BoardRow>()
-    for (v in model.stationStops[stationIndex]) {
-        val ti = (v shr 20).toInt()
-        val k = (v and 0xFFFFF).toInt()
-        val t = model.trains[ti]
-        for (off in 0..model.maxSpanDays) {
-            val d = dayNum - off
-            if (!model.runsOnDay(t, d)) continue
-            val base = dayStartMs(d)
-            val arr = base + t.arr[k] * 60000L
-            val dep = base + t.dep[k] * 60000L
-            val ref = if (k == 0) dep else arr
-            if (cst(ref).dayNum != dayNum) continue
-            rows.add(BoardRow(t, k, d, arr, dep, ref))
+    for (stationIndex in stationIndices) {
+        for (v in model.stationStops[stationIndex]) {
+            val ti = (v shr 20).toInt()
+            val k = (v and 0xFFFFF).toInt()
+            val t = model.trains[ti]
+            for (off in 0..model.maxSpanDays) {
+                val d = dayNum - off
+                if (!model.runsOnDay(t, d)) continue
+                val base = dayStartMs(d)
+                val arr = base + t.arr[k] * 60000L
+                val dep = base + t.dep[k] * 60000L
+                val ref = if (k == 0) dep else arr
+                if (cst(ref).dayNum != dayNum) continue
+                rows.add(BoardRow(t, k, d, arr, dep, ref, stationIndex))
+            }
         }
     }
     rows.sortBy { it.ref }
@@ -187,3 +200,23 @@ fun MutedText(text: String, ui: UiColors, size: Int = 12, modifier: Modifier = M
 fun TimeText(minutes: Int, ui: UiColors, color: Color = ui.text, size: Int = 12) {
     Text(fmtClock(minutes.toDouble()), color = color, fontSize = size.sp, maxLines = 1)
 }
+
+@Composable
+fun AppLogo(size: Dp, ui: UiColors) {
+    // Exact artwork of the web page's inline SVG logo (viewBox 0 0 64 64).
+    Canvas(Modifier.size(size).clip(RoundedCornerShape(size * 14f / 64f)).background(ui.logoBg)) {
+        val s = this.size.width / 64f
+        val p1 = Path().apply {
+            moveTo(10 * s, 46 * s)
+            cubicTo(24 * s, 30 * s, 38 * s, 26 * s, 54 * s, 19 * s)
+        }
+        drawPath(p1, ui.railHsr, style = Stroke(width = 5 * s, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        val p2 = Path().apply {
+            moveTo(10 * s, 54 * s)
+            cubicTo(26 * s, 42 * s, 40 * s, 40 * s, 54 * s, 33 * s)
+        }
+        drawPath(p2, ui.muted.copy(alpha = 0.6f), style = Stroke(width = 3 * s, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        drawCircle(Color(0xFFFF4D4F), radius = 7 * s, center = Offset(37 * s, 27 * s))
+    }
+}
+
