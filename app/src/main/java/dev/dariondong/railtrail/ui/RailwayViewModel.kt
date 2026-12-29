@@ -203,7 +203,14 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                 }
-                if (mapActive && playing && up - lastCompute >= 100) {
+                // Trains move very slowly in real time; refreshing every 500 ms
+                // keeps them visually smooth while reducing main-thread work a lot.
+                val computeInterval = when {
+                    live -> 500L
+                    speed <= 10 -> 250L
+                    else -> 100L
+                }
+                if (mapActive && playing && up - lastCompute >= computeInterval) {
                     compute(currentT)
                     lastCompute = up
                 }
@@ -214,7 +221,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                     }
                     dirty = false
                 }
-                if (up - lastUi >= 100) {
+                if (up - lastUi >= 250) {
                     timeMs = currentT
                     lastUi = up
                 }

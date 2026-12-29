@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +49,7 @@ import dev.dariondong.railtrail.util.fmtClock
 import dev.dariondong.railtrail.util.fmtDur
 import kotlinx.coroutines.delay
 import kotlin.math.max
+import kotlin.math.roundToInt
 import java.text.NumberFormat
 
 private const val HOME_WINDOW_MS = 24 * 60 * 60 * 1000L
@@ -115,6 +118,41 @@ private fun BoardRow.isDwelling(now: Long): Boolean =
 
 private fun sameStationStop(a: BoardRow, b: BoardRow): Boolean =
     a.t === b.t && a.day == b.day && a.station == b.station && a.k == b.k
+
+private fun Train.stopSummary(): String {
+    val via = n - 2
+    return if (via <= 0) "直达" else "经停 $via 站"
+}
+
+private fun Train.kmSummary(): String? {
+    if (anchors.size < 2) return null
+    val metres = dist[anchors[anchors.size - 1]] - dist[anchors[0]]
+    if (metres <= 0) return null
+    return "里程 ${(metres / 1000).roundToInt()} km"
+}
+
+private fun Train.dailySummary(m: Model): String? =
+    if (days.count { it } < m.dates.size) "非每日开行" else null
+
+private fun Train.codesSummary(): String? =
+    if (codes.contains('/')) "车次 $codes" else null
+
+private fun Train.startSummary(): String =
+    "始发 ${fmtClock(dep[0].toDouble())}${plusDayMark(dep[0])}"
+
+private fun Train.endSummary(): String =
+    "终到 ${fmtClock(arr[n - 1].toDouble())}${plusDayMark(arr[n - 1])}"
+
+private fun trainMetaLine(t: Train, m: Model): String = listOfNotNull(
+    TRAIN_CLASS_NAMES[t.cls] ?: "旅客列车",
+    "全程 ${fmtDur(t.end - t.start)}",
+    t.stopSummary(),
+    t.kmSummary(),
+    t.startSummary(),
+    t.endSummary(),
+    t.dailySummary(m),
+    t.codesSummary(),
+).joinToString(" · ")
 
 @Composable
 fun HomeTab(
@@ -538,6 +576,14 @@ private fun DwellingRow(
     val m = vm.model ?: return
     val t = row.t
     val station = m.stations[row.station]
+    val arrTxt = fmtClock(t.arr[row.k].toDouble()) + plusDayMark(t.arr[row.k])
+    val depTxt = fmtClock(t.dep[row.k].toDouble()) + plusDayMark(t.dep[row.k])
+    val dwell = t.dep[row.k] - t.arr[row.k]
+    val stationLine = if (row.k == 0) {
+        "${station.name} $depTxt 始发"
+    } else {
+        "${station.name} $arrTxt 到 · $depTxt 开" + if (dwell > 0) " · 停留 $dwell 分" else ""
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -558,17 +604,20 @@ private fun DwellingRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "${station.name} · ${fmtClock(cst(row.dep).minutes)} 发车",
+                stationLine,
                 color = ui.muted,
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "停靠中 · 查看车次 ›",
-                color = ui.accent,
+                trainMetaLine(t, m),
+                color = ui.faint,
                 fontSize = 10.sp,
-                modifier = Modifier.padding(top = 1.dp),
+                lineHeight = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
         Spacer(Modifier.width(6.dp))
@@ -581,10 +630,17 @@ private fun DwellingRow(
                 maxLines = 1,
             )
             Text("后发车", color = ui.muted, fontSize = 10.sp)
+            Text(
+                "查看车次 ›",
+                color = ui.accent,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NextArrivalBody(
     vm: RailwayViewModel,
@@ -600,6 +656,13 @@ private fun NextArrivalBody(
     val station = m.stations[row.station]
     val event = row.eventTime()
     val origin = row.k == 0
+    val arrTxt = fmtClock(t.arr[row.k].toDouble()) + plusDayMark(t.arr[row.k])
+    val depTxt = fmtClock(t.dep[row.k].toDouble()) + plusDayMark(t.dep[row.k])
+    val timeLine = when {
+        origin -> "${station.name} $depTxt 始发"
+        row.k == t.n - 1 -> "${station.name} $arrTxt 到达"
+        else -> "${station.name} $arrTxt 到 · $depTxt 开"
+    }
     Spacer(Modifier.height(4.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         TrainBadge(t.code, t.cls, theme, ui, big = true)
@@ -614,7 +677,7 @@ private fun NextArrivalBody(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "${dayLabel(event, today)} ${fmtClock(cst(event).minutes)} · ${station.name}${if (origin) "发车" else "到达"}",
+                "${dayLabel(event, today)} · $timeLine",
                 color = ui.muted,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -640,10 +703,19 @@ private fun NextArrivalBody(
         )
     }
     Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         InfoChip(TRAIN_CLASS_NAMES[t.cls] ?: "旅客列车", ui)
-        InfoChip("第 ${row.k + 1} 站", ui)
+        InfoChip("第 ${row.k + 1}/${t.n} 站", ui)
+        InfoChip(t.stopSummary(), ui)
         InfoChip("全程 ${fmtDur(t.end - t.start)}", ui)
+        t.kmSummary()?.let { InfoChip(it, ui) }
+        InfoChip(t.startSummary(), ui)
+        InfoChip(t.endSummary(), ui)
+        t.dailySummary(m)?.let { InfoChip(it, ui) }
+        t.codesSummary()?.let { InfoChip(it, ui) }
     }
 }
 
@@ -672,6 +744,13 @@ private fun UpcomingTrainRow(
     val m = vm.model ?: return
     val t = row.t
     val station = m.stations[row.station]
+    val arrTxt = fmtClock(t.arr[row.k].toDouble()) + plusDayMark(t.arr[row.k])
+    val depTxt = fmtClock(t.dep[row.k].toDouble()) + plusDayMark(t.dep[row.k])
+    val stationLine = if (row.k == 0) {
+        "${station.name} $depTxt 始发"
+    } else {
+        "${station.name} $arrTxt 到 · $depTxt 开"
+    }
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = ui.cardSolid,
@@ -700,7 +779,7 @@ private fun UpcomingTrainRow(
                 Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${station.name}发车 · ${TRAIN_CLASS_NAMES[t.cls] ?: ""}",
+                        stationLine,
                         color = ui.muted,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -716,6 +795,15 @@ private fun UpcomingTrainRow(
                         Text(relativeText(row.dep - now), color = ui.accent, fontSize = 10.sp, maxLines = 1)
                     }
                 }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    trainMetaLine(t, m),
+                    color = ui.faint,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
