@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -352,20 +353,27 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                         if (s.flag == 2) append(" · 位置推算")
                         if (s.flag == 0) append(" · 无坐标")
                     }
+                    val dotColor = when {
+                        isCur -> ui.accent
+                        isNext -> ui.accent.copy(alpha = 0.55f)
+                        passed -> ui.faint
+                        else -> ui.border
+                    }
+                    val lineColor = if (passed || isCur) ui.accent.copy(alpha = 0.35f) else ui.border.copy(alpha = 0.6f)
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
                             .background(rowBg)
                             .clickable {
                                 val base = dayStartMs(day)
                                 val ms = base + (if (k == 0) t.dep[k] - 1 else t.arr[k]) * 60000L
                                 vm.setTime(ms)
                                 if (s.lon != null && s.lat != null) vm.flyTo(s.lon, s.lat, max(vm.camera.zoom, 9.0))
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.width(46.dp)) {
+                        Column(Modifier.width(58.dp).padding(start = 12.dp, top = 7.dp, bottom = 7.dp)) {
                             Text(
                                 if (k == 0) "始发" else fmtClock(t.arr[k].toDouble()) + plusDayMark(t.arr[k]) + " 到",
                                 color = textColor,
@@ -380,23 +388,15 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                                 maxLines = 1,
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
+                        Box(
+                            Modifier.width(16.dp).fillMaxHeight(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.width(2.dp).fillMaxHeight().background(lineColor))
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                        }
+                        Column(Modifier.weight(1f).padding(top = 7.dp, bottom = 7.dp, end = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                isCur -> ui.accent
-                                                isNext -> ui.accent.copy(alpha = 0.55f)
-                                                passed -> ui.faint
-                                                else -> ui.border
-                                            }
-                                        )
-                                )
-                                Spacer(Modifier.width(6.dp))
                                 Text(
                                     s.name,
                                     color = if (s.flag != 1) ui.muted else textColor,

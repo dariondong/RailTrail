@@ -24,6 +24,7 @@ import dev.dariondong.railtrail.data.SubscriptionStore
 import dev.dariondong.railtrail.data.TransferOption
 import dev.dariondong.railtrail.SubscriptionNotifier
 import dev.dariondong.railtrail.util.cst
+import dev.dariondong.railtrail.util.dayNumOf
 import dev.dariondong.railtrail.util.dayStartMs
 import dev.dariondong.railtrail.util.haversine
 import kotlinx.coroutines.Dispatchers
@@ -462,6 +463,17 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stepTime(deltaMs: Long) = setTime(currentT + deltaMs)
+
+    /** Move the timeline by whole days, clamped to the bundled snapshot range. */
+    fun stepDay(delta: Int) {
+        val m = model ?: return
+        if (m.dates.isEmpty()) return
+        val minDay = m.dates.minOf { dayNumOf(it) }
+        val maxDay = m.dates.maxOf { dayNumOf(it) }
+        val current = cst(currentT)
+        val target = (current.dayNum + delta).coerceIn(minDay, maxDay)
+        setTime(dayStartMs(target) + (current.minutes * 60000.0).toLong())
+    }
 
     private fun resolveHomePlace(m: Model): Place? {
         val key = prefs.getString("homePlaceKey", "") ?: ""

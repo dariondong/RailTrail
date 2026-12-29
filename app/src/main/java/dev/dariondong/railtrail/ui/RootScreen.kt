@@ -413,7 +413,7 @@ private fun MapTab(
                     enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(200)),
                     exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.92f, animationSpec = tween(160)),
                     modifier = if (compact) {
-                        Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 104.dp)
+                        Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 116.dp)
                     } else {
                         Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp)
                     },
@@ -450,7 +450,7 @@ private fun MapTab(
                                 } else {
                                     Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(start = 8.dp, end = 8.dp, bottom = 106.dp)
+                                        .padding(start = 8.dp, end = 8.dp, bottom = 118.dp)
                                         .fillMaxWidth()
                                         .heightIn(max = maxH * 0.38f)
                                 }
@@ -767,6 +767,36 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
     val context = LocalContext.current
     val liveNow = vm.live && vm.playing && abs(vm.timeMs - System.currentTimeMillis()) < 5000
     var showSpeeds by remember { mutableStateOf(false) }
+    val model = vm.model
+    val minDay = remember(model) { model?.dates?.minOfOrNull { dayNumOf(it) } }
+    val maxDay = remember(model) { model?.dates?.maxOfOrNull { dayNumOf(it) } }
+    val showDatePicker: () -> Unit = {
+        val base = cst(vm.timeMs)
+        val ld = LocalDate.ofEpochDay(base.dayNum.toLong())
+        val dialog = DatePickerDialog(
+            context,
+            { _, y, mo, dd ->
+                val newDay = LocalDate.of(y, mo + 1, dd).toEpochDay().toInt()
+                val keepMinutes = cst(vm.timeMs).minutes
+                vm.setTime(dayStartMs(newDay) + (keepMinutes * 60000.0).toLong())
+            },
+            ld.year, ld.monthValue - 1, ld.dayOfMonth
+        )
+        minDay?.let { dialog.datePicker.minDate = dayStartMs(it) }
+        maxDay?.let { dialog.datePicker.maxDate = dayStartMs(it) + 86_400_000L - 1 }
+        dialog.show()
+    }
+    val showTimePicker: () -> Unit = {
+        val minutes = cst(vm.timeMs).minutes.toInt()
+        TimePickerDialog(
+            context,
+            { _, h, m ->
+                val currentDay = cst(vm.timeMs).dayNum
+                vm.setTime(dayStartMs(currentDay) + (h * 60 + m) * 60000L)
+            },
+            minutes / 60, minutes % 60, true
+        ).show()
+    }
 
     Surface(
         modifier = modifier,
@@ -788,39 +818,54 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        fmtClock(c.minutes, true),
-                        color = ui.text,
-                        fontSize = if (compact) 19.sp else 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier.clickable {
-                            val minutes = c.minutes.toInt()
-                            val dlg = TimePickerDialog(
-                                context,
-                                { _, h, m -> vm.setTime(dayStartMs(c.dayNum) + (h * 60 + m) * 60000L) },
-                                minutes / 60, minutes % 60, true
-                            )
-                            dlg.show()
-                        },
-                    )
-                    Text(
-                        "${dateOfDayNum(dayNum)} 周${WEEKDAYS[c.weekday]}",
-                        color = ui.muted,
-                        fontSize = if (compact) 10.sp else 12.sp,
-                        maxLines = 1,
-                        modifier = Modifier.clickable {
-                            val ld = LocalDate.ofEpochDay(dayNum.toLong())
-                            DatePickerDialog(
-                                context,
-                                { _, y, mo, dd ->
-                                    val newDay = LocalDate.of(y, mo + 1, dd).toEpochDay().toInt()
-                                    vm.setTime(dayStartMs(newDay) + (c.minutes * 60000.0).toLong())
-                                },
-                                ld.year, ld.monthValue - 1, ld.dayOfMonth
-                            ).show()
-                        },
-                    )
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            fmtClock(c.minutes, true),
+                            color = ui.text,
+                            fontSize = if (compact) 19.sp else 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.clickable { showTimePicker() },
+                        )
+                        Text(
+                            " ▾",
+                            color = ui.muted,
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .padding(bottom = if (compact) 3.dp else 4.dp)
+                                .clickable { showTimePicker() },
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "‹",
+                            color = ui.muted,
+                            fontSize = if (compact) 14.sp else 13.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { vm.stepDay(-1) }
+                                .padding(horizontal = 3.dp, vertical = 1.dp),
+                        )
+                        Text(
+                            "${dateOfDayNum(dayNum)} 周${WEEKDAYS[c.weekday]}",
+                            color = ui.muted,
+                            fontSize = if (compact) 10.sp else 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clickable { showDatePicker() },
+                        )
+                        Text(
+                            "›",
+                            color = ui.muted,
+                            fontSize = if (compact) 14.sp else 13.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { vm.stepDay(1) }
+                                .padding(horizontal = 3.dp, vertical = 1.dp),
+                        )
+                    }
                 }
                 OutlinePill(
                     if (liveNow) "● 实时" else "回到现在",
@@ -842,25 +887,8 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
                     Spacer(Modifier.width(8.dp))
                     SpeedRow(vm, ui, compact = false)
                     Spacer(Modifier.width(8.dp))
-                    SmallButton("日期", {
-                        val ld = LocalDate.ofEpochDay(dayNum.toLong())
-                        DatePickerDialog(
-                            context,
-                            { _, y, mo, dd ->
-                                val newDay = LocalDate.of(y, mo + 1, dd).toEpochDay().toInt()
-                                vm.setTime(dayStartMs(newDay) + (c.minutes * 60000.0).toLong())
-                            },
-                            ld.year, ld.monthValue - 1, ld.dayOfMonth
-                        ).show()
-                    }, ui)
-                    SmallButton("时间", {
-                        val minutes = c.minutes.toInt()
-                        TimePickerDialog(
-                            context,
-                            { _, h, m -> vm.setTime(dayStartMs(c.dayNum) + (h * 60 + m) * 60000L) },
-                            minutes / 60, minutes % 60, true
-                        ).show()
-                    }, ui)
+                    SmallButton("日期", showDatePicker, ui)
+                    SmallButton("时间", showTimePicker, ui)
                 }
             }
             AnimatedVisibility(
@@ -885,9 +913,9 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
                 ),
                 modifier = Modifier.fillMaxWidth().height(32.dp),
             )
-            if (!compact) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    for (t in listOf("0:00", "6:00", "12:00", "18:00", "24:00")) Text(t, color = ui.faint, fontSize = 10.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (t in listOf("0:00", "6:00", "12:00", "18:00", "24:00")) {
+                    Text(t, color = ui.faint, fontSize = if (compact) 9.sp else 10.sp)
                 }
             }
         }
@@ -1005,7 +1033,7 @@ private fun AboutDialog(vm: RailwayViewModel, ui: UiColors, onDismiss: () -> Uni
                 )
                 AboutHeading("功能", ui)
                 Text(
-                    "首页可设置常用车站或城市：主卡显示最近发车的停靠车辆及倒计时，其余停靠车辆列在下方；没有停靠车辆时主卡显示下一辆的到站倒计时。再往下是订阅车次进度、接下来从该站出发的车次和此刻在途列车的车种统计。全景页可查看任意时刻全部旅客列车：拖动时间轴或选择日期时间，支持 1×～3600× 快进播放；搜索车次、车站（支持拼音首字母），查看经停站时刻、当前状态并回放全程；点击车站查看当日经停车次；按线路日均通过列车数着色。站到站页查询直达与换乘方案。车次详情可订阅全程或部分区段，订阅会在主页显示进度，并在 Android 通知栏显示常驻进度条。",
+                    "首页可设置常用车站或城市：主卡显示最近发车的停靠车辆及倒计时，其余停靠车辆列在下方；没有停靠车辆时主卡显示下一辆的到站倒计时。再往下是订阅车次进度、接下来从该站出发的车次和此刻在途列车的车种统计。全景页可查看任意时刻全部旅客列车：拖动时间轴或选择日期时间，支持 1×～3600× 快进播放；搜索车次、车站（支持拼音首字母），查看经停站时刻、当前状态并回放全程；点击车站查看当日经停车次；按线路日均通过列车数着色。站到站页查询直达与换乘方案。车次详情可订阅全程或部分区段，订阅会在主页显示进度，并在 Android 通知栏显示常驻进度条。时间轴支持日期切换与范围限制、精确时间选择、实时与多倍速播放；经停站列表用连续时间线展示已过区段。",
                     color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
                 )
                 Text(

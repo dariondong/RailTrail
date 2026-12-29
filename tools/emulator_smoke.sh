@@ -18,6 +18,7 @@ fi
 echo "Installing ${APK}"
 adb install -r "${APK}"
 adb shell pm grant dev.dariondong.railtrail android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+adb shell cmd appops set dev.dariondong.railtrail POST_NOTIFICATION allow >/dev/null 2>&1 || true
 
 shot() { adb exec-out screencap -p > "screens/$1"; }
 capture_ui() {
