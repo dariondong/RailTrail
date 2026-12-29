@@ -819,7 +819,10 @@ fun PlacePickerDialog(title: String, vm: RailwayViewModel, ui: UiColors, onPick:
     var query by remember { mutableStateOf("") }
     val candidates = remember(query) { m.placeCandidates(query, 12) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(120)
+        runCatching { focus.requestFocus() }
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(24.dp),

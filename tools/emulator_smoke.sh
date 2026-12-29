@@ -75,35 +75,50 @@ capture_ui screens/ui-home.xml
 grep -q "中国铁路全景" screens/ui-home.xml || echo "home title text not found"
 grep -q "列在途" screens/ui-home.xml || echo "train count text not found"
 
-# Search for a train and open it.
+# Home: pick a favorite station/city (Beijing).
+if tap_by_text "选择常用车站" any; then
+  sleep 1
+  shot 02-station-picker.png
+  capture_ui screens/ui-station-picker.xml
+  if tap_by_text "车站、城市或拼音首字母" any; then sleep 1; fi
+  adb shell input text "beijing"
+  sleep 1
+  shot 02b-picker-typed.png
+  if tap_by_text "北京" top; then
+    sleep 2
+  fi
+fi
+sleep 2
+shot 03-home-station.png
+capture_ui screens/ui-home-station.xml
+
+# Home search -> map train panel.
 if tap_by_text "车次、车站" any; then
   sleep 1
   adb shell input text "G1"
   sleep 2
-  shot 02-search.png
+  shot 04-search.png
   capture_ui screens/ui-search.xml
-  if tap_by_text "北京南" any; then
-    sleep 2
+  if tap_by_text "北京南" top; then
+    sleep 3
   fi
-  shot 03-train.png
-  capture_ui screens/ui-train.xml
+  shot 05-train-from-home.png
+  capture_ui screens/ui-train-from-home.xml
   adb shell input keyevent KEYCODE_BACK
   sleep 1
   adb shell input keyevent KEYCODE_BACK
   sleep 1
 fi
 
-# Station to station query: 北京 -> 上海.
-if tap_by_text "站到站" top; then
+# Station-to-station tab: Beijing -> Shanghai.
+if tap_by_text "站到站" any; then
   sleep 2
-  shot 04-od.png
+  shot 06-od.png
   capture_ui screens/ui-od.xml
   if tap_by_text "车站或城市，如 北京" any; then
     sleep 1
     adb shell input text "beijing"
     sleep 1
-    shot 05-od-from.png
-    capture_ui screens/ui-od-from.xml
     if tap_by_text "北京" top; then
       sleep 2
     fi
@@ -112,44 +127,59 @@ if tap_by_text "站到站" top; then
     sleep 1
     adb shell input text "shanghai"
     sleep 1
-    capture_ui screens/ui-od-to.xml
     if tap_by_text "上海" top; then
       sleep 8
     fi
   fi
   dismiss_anr
-  shot 06-od-result.png
+  shot 07-od-result.png
   capture_ui screens/ui-od-result.xml
   if tap_by_text "G501" top; then
     sleep 3
-    shot 07-od-leg.png
+    shot 08-od-leg.png
     capture_ui screens/ui-od-leg.xml
     adb shell input keyevent KEYCODE_BACK
     sleep 1
   fi
 fi
 
-# Bring the app back to the foreground before map gestures.
-adb shell am start -W -n dev.dariondong.railwaypanorama/.MainActivity >/dev/null 2>&1 || true
-sleep 3
-
-# Map gestures and theme toggle.
-adb shell input swipe 540 1200 700 1000 300
-sleep 1
-adb shell input swipe 540 1200 540 900 300
-sleep 1
-shot 08-map-moved.png
-if tap_by_text "图例" any; then
-  sleep 1
-  shot 09-stats.png
-  capture_ui screens/ui-stats.xml
-  if locate_by_text "切换浅色主题" any >/dev/null 2>&1; then
-    tap_by_text "切换浅色主题" any
+# Me tab and theme.
+if tap_by_text "我的" any; then
+  sleep 2
+  shot 09-me.png
+  capture_ui screens/ui-me.xml
+  if tap_by_text "深色主题" any; then
     sleep 2
-    shot 10-light.png
-    capture_ui screens/ui-light.xml
+    shot 10-light-me.png
+    capture_ui screens/ui-light-me.xml
+  fi
+  if tap_by_text "首页" any; then
+    sleep 2
+    shot 11-light-home.png
+    capture_ui screens/ui-light-home.xml
+  fi
+  if tap_by_text "我的" any; then
+    sleep 1
+    if tap_by_text "深色主题" any; then sleep 1; fi
   fi
 fi
+
+# Map tab.
+if tap_by_text "全景" any; then
+  sleep 5
+  shot 12-map.png
+  capture_ui screens/ui-map.xml
+  adb shell input swipe 540 1300 740 1100 300
+  sleep 1
+  adb shell input swipe 540 1300 540 1000 300
+  sleep 1
+  shot 13-map-moved.png
+  capture_ui screens/ui-map-moved.xml
+fi
+
+# Bring the app to the foreground for the crash check.
+adb shell am start -W -n dev.dariondong.railwaypanorama/.MainActivity >/dev/null 2>&1 || true
+sleep 2
 
 # Runtime evidence.
 adb shell pidof dev.dariondong.railwaypanorama > screens/pid.txt 2>&1 || true
