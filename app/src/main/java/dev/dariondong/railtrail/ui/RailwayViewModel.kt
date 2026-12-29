@@ -88,6 +88,8 @@ data class OdState(
     val sort: String = "dep",
     val loading: Boolean = false,
     val transferring: Boolean = false,
+    val xferSort: String = "dep",
+    val xferSameStation: Boolean = false,
 )
 
 sealed interface SearchItem {
@@ -880,6 +882,14 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         od = od.copy(sort = s)
     }
 
+    fun setOdXferSort(s: String) {
+        od = od.copy(xferSort = s)
+    }
+
+    fun setOdXferSame(v: Boolean) {
+        od = od.copy(xferSameStation = v)
+    }
+
     fun runOd() {
         val m = model ?: return
         val cur = od
@@ -894,7 +904,11 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
             toast("出发地和目的地不能相同")
             return
         }
-        od = cur.copy(day = day, loading = true, direct = null, xfer = null, xferShown = false, transferring = false)
+        od = cur.copy(
+            day = day, loading = true, direct = null, xfer = null,
+            xferShown = false, transferring = false,
+            xferSort = "dep", xferSameStation = false,
+        )
         viewModelScope.launch {
             val (direct, xfer) = withContext(Dispatchers.Default) {
                 val d = m.queryDirect(from.set, to.set, day)

@@ -450,9 +450,9 @@ private fun MapTab(
                                 } else {
                                     Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(start = 8.dp, end = 8.dp, bottom = 118.dp)
+                                        .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                                         .fillMaxWidth()
-                                        .heightIn(max = maxH * 0.38f)
+                                        .heightIn(max = maxH * 0.56f)
                                 }
                             } else {
                                 if (k == 3) {
@@ -470,16 +470,21 @@ private fun MapTab(
                     }
                 }
 
-                TimeBar(
-                    vm = vm,
-                    ui = ui,
-                    compact = compact,
-                    modifier = if (compact) {
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
-                    } else {
-                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp).widthIn(max = 980.dp).fillMaxWidth()
-                    },
-                )
+                // On phones the time bar and the train/station sheet compete for
+                // the same bottom space; hide the bar while a sheet is open so the
+                // stop timetable is no longer covered.
+                if (!(compact && (kind == 1 || kind == 2))) {
+                    TimeBar(
+                        vm = vm,
+                        ui = ui,
+                        compact = compact,
+                        modifier = if (compact) {
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+                        } else {
+                            Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp).widthIn(max = 980.dp).fillMaxWidth()
+                        },
+                    )
+                }
 
                 TopBar(
                     vm = vm,
@@ -1033,11 +1038,11 @@ private fun AboutDialog(vm: RailwayViewModel, ui: UiColors, onDismiss: () -> Uni
                 )
                 AboutHeading("功能", ui)
                 Text(
-                    "首页可设置常用车站或城市：站内所有当前停靠车辆同时以大卡片列出，显示到/开时刻与距发车倒计时；没有停靠车辆时显示下一辆的到站倒计时。订阅车次大卡片位于常用车站之上，显示当前/下一站和区段进度；再往下是接下来从该站出发的车次和此刻在途列车的车种统计。全景页可查看任意时刻全部旅客列车：拖动时间轴或选择日期时间，支持 1×～3600× 快进播放；搜索车次、车站（支持拼音首字母），查看经停站时刻、当前状态并回放全程；点击车站查看当日经停车次；按线路日均通过列车数着色。站到站页查询直达与换乘方案。车次详情可订阅全程或部分区段；主页订阅大卡片显示当前/下一站、到发时刻、区段进度和倒计时，订阅区间可在经停站列表直接点选；未开启实时通知时主页会给出开启入口，Android 通知栏显示常驻进度条；“我的”页可手动联网更新最新车次时刻。时间轴支持日期切换与范围限制、精确时间选择、实时与多倍速播放；经停站列表用连续时间线展示已过区段。",
+                    "首页可设置常用车站或城市：站内所有当前停靠车辆同时以大卡片列出，显示到/开时刻与距发车倒计时；没有停靠车辆时显示下一辆的到站倒计时。订阅车次大卡片位于常用车站之上，显示当前/下一站和区段进度；还可按 GPS 定位推荐最近车站的待发车次。再往下是接下来从该站出发的车次和此刻在途列车的车种统计。全景页可查看任意时刻全部旅客列车：拖动时间轴或选择日期时间，支持 1×～3600× 快进播放；搜索车次、车站（支持拼音首字母），查看经停站时刻、当前状态并回放全程；点击车站查看当日经停车次；按线路日均通过列车数着色。站到站页查询直达与换乘方案，中转方案可按同站换乘筛选并按时长排序。车次详情可订阅全程或部分区段；主页订阅大卡片显示当前/下一站、到发时刻、区段进度和倒计时，订阅区间可在经停站列表直接点选；未开启实时通知时主页会给出开启入口，Android 通知栏显示常驻进度条，Android 16 上可提升为实时活动/状态栏胶囊；“我的”页可手动联网更新最新车次时刻。时间轴支持日期切换与范围限制、精确时间选择、实时与多倍速播放；经停站列表用连续时间线展示已过区段。",
                     color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
                 )
                 Text(
-                    "应用默认离线运行，不加载在线地图，也不发送任何个人数据；仅在主动点击“检查并更新数据”时联网下载最新时刻表。",
+                    "应用默认离线运行，不加载在线地图，也不发送任何个人数据；仅在主动点击“检查并更新数据”时联网下载最新时刻表。定位只在本机用于附近推荐，不会上传。",
                     color = ui.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp),
                 )
             }

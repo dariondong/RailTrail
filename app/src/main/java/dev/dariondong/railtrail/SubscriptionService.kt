@@ -58,7 +58,7 @@ class SubscriptionService : Service() {
         const val ACTION_REFRESH = "dev.dariondong.railtrail.SUBSCRIPTION_REFRESH"
         private const val CHANNEL_ID = "rail_subscription_progress"
         private const val FALLBACK_ID = 0x7A11
-        private const val UPDATE_MS = 15_000L
+        private const val UPDATE_MS = 5_000L
 
         fun notificationId(sub: TrainSubscription): Int {
             val id = sub.id.hashCode() and 0x7fffffff
@@ -188,6 +188,11 @@ class SubscriptionService : Service() {
             else -> "已到达 ${sub.endStation}"
         }
         val progress = (sub.progress(now) * 1000).toInt().coerceIn(0, 1000)
+        val liveShortText = when {
+            now < sub.startMs -> "${sub.code} 待发"
+            now < sub.endMs -> "${sub.code} ${(progress / 10).coerceIn(0, 100)}%"
+            else -> "${sub.code} 到达"
+        }
         val open = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -213,6 +218,10 @@ class SubscriptionService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setColor(0xFF12B7F5.toInt())
             .setContentIntent(pi)
+            // Android 16 Live Updates / status-bar chip. These are no-ops on
+            // older releases; the notification remains a normal ongoing one.
+            .setRequestPromotedOngoing(true)
+            .setShortCriticalText(liveShortText)
             .build()
     }
 

@@ -1,8 +1,11 @@
 package dev.dariondong.railtrail.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -68,8 +71,10 @@ import dev.dariondong.railtrail.util.dayStartMs
 import dev.dariondong.railtrail.util.dateOfDayNum
 import dev.dariondong.railtrail.util.fmtClock
 import dev.dariondong.railtrail.util.fmtDur
+import dev.dariondong.railtrail.util.haversine
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -208,6 +213,8 @@ fun HomeTab(
     val context = LocalContext.current
     var picker by remember { mutableStateOf(false) }
     val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val liveUpdatesEnabled = Build.VERSION.SDK_INT < 36 ||
+        NotificationManagerCompat.from(context).canPostPromotedNotifications()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -357,6 +364,39 @@ fun HomeTab(
                     }
                 }
             }
+            if (notificationsEnabled && !liveUpdatesEnabled) {
+                item(key = "subscriptions-live-banner") {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ui.active,
+                        border = BorderStroke(1.dp, ui.accent.copy(alpha = 0.22f)),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("实时活动未开启", color = ui.text, fontSize = 12.sp)
+                                Text(
+                                    "在系统通知设置中开启后，进度会显示为状态栏胶囊",
+                                    color = ui.muted,
+                                    fontSize = 10.sp,
+                                )
+                            }
+                            Text(
+                                "开启",
+                                color = ui.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { enableNotifications() }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
             items(activeSubscriptions, key = { "sub-${it.id}" }) { sub ->
                 val train = findSubscriptionTrain(m, sub)
                 SubscriptionCard(
@@ -382,6 +422,16 @@ fun HomeTab(
                     onRemove = { vm.removeSubscription(sub.id) },
                 )
             }
+        }
+
+        item(key = "nearby") {
+            NearbySection(
+                vm = vm,
+                ui = ui,
+                theme = theme,
+                now = now,
+                onOpenMap = onOpenMap,
+            )
         }
 
         item(key = "chips") {
@@ -597,6 +647,246 @@ fun HomeTab(
             },
             onDismiss = { picker = false },
         )
+    }
+}
+
+@Composable
+private fun NearbySection(
+    vm: RailwayViewModel,
+    ui: UiColors,
+    theme: RpTheme,
+    now: Long,
+    onOpenMap: () -> Unit,
+) {
+    val m = vm.model ?: return
+    val context = LocalContext.current
+    val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val hasPermission = fineGranted || coarseGranted
+    var permissionTick by remember { mutableStateOf(0) }
+    var location by remember { mutableStateOf<Location?>(null) }
+    var locating by remember { mutableStateOf(false) }
+    var locationError by remember { mutableStateOf<String?>(null) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (!granted) locationError = "定位权限未开启"
+        permissionTick++
+    }
+    val locate: (Boolean) -> Unit = { fresh ->
+        if (!locating) {
+            if (!hasPermission) {
+                permissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    )
+                )
+            } else {
+                val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                if (lm == null) {
+                    locationError = "系统定位不可用"
+                } else {
+                    val last = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                        .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+                        .maxByOrNull { it.time }
+                    if (!fresh && last != null) {
+                        location = last
+                        locationError = null
+                    } else {
+                        val provider = when {
+                            fineGranted && lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                            else -> null
+                        }
+                        if (provider == null) {
+                            if (last != null) {
+                                location = last
+                                locationError = null
+                            } else {
+                                locationError = "请开启系统定位"
+                            }
+                        } else {
+                            locating = true
+                            locationError = null
+                            try {
+                                LocationManagerCompat.getCurrentLocation(
+                                    lm,
+                                    provider,
+                                    android.os.CancellationSignal(),
+                                    ContextCompat.getMainExecutor(context),
+                                ) { loc ->
+                                    if (loc != null) {
+                                        location = loc
+                                        locationError = null
+                                    } else if (last != null) {
+                                        location = last
+                                        locationError = null
+                                    } else {
+                                        locationError = "无法获取当前位置"
+                                    }
+                                    locating = false
+                                }
+                            } catch (e: SecurityException) {
+                                locating = false
+                                locationError = "定位权限不足"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(hasPermission, permissionTick) {
+        if (hasPermission && location == null && !locating) locate(false)
+    }
+    val c = cst(now)
+    val nearest = remember(m, location) {
+        val loc = location ?: return@remember null
+        m.stations.asSequence()
+            .filter { it.lon != null && it.lat != null && m.stationStops[it.i].isNotEmpty() }
+            .map { it to haversine(loc.latitude, loc.longitude, it.lat!!, it.lon!!) }
+            .minByOrNull { it.second }
+    }
+    val rows = remember(m, nearest, c.dayNum, now / 60000) {
+        val n = nearest ?: return@remember emptyList()
+        listOf(c.dayNum, c.dayNum + 1).flatMap { d -> computeBoardRows(m, setOf(n.first.i), d) }
+            .filter { it.k != it.t.n - 1 && it.dep >= now && it.dep <= now + 24 * 60 * 60 * 1000L }
+            .distinctBy { "${it.t.ti}-${it.day}-${it.k}" }
+            .sortedBy { it.dep }
+            .take(3)
+    }
+    val trailing = when {
+        locating -> "定位中…"
+        !hasPermission -> ""
+        else -> "刷新"
+    }
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader(
+            title = "附近推荐",
+            trailing = trailing,
+            ui = ui,
+            onTrailing = { if (!locating) locate(true) },
+        )
+        Spacer(Modifier.height(6.dp))
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = ui.cardSolid,
+            border = BorderStroke(1.dp, ui.border),
+            shadowElevation = 2.dp,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                when {
+                    !hasPermission -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                locationError ?: "开启 GPS 定位，推荐离你最近的列车。",
+                                color = ui.muted,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            SmallButton("开启定位", {
+                                permissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    )
+                                )
+                            }, ui, primary = true, height = 28.dp)
+                        }
+                    }
+                    locating && location == null -> {
+                        Text("正在获取当前位置…", color = ui.muted, fontSize = 12.sp)
+                    }
+                    location == null -> {
+                        Text(locationError ?: "无法获取当前位置", color = ui.muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(8.dp))
+                        SmallButton("重试", { locate(true) }, ui, height = 28.dp)
+                    }
+                    nearest == null -> {
+                        Text("附近没有可用的车站。", color = ui.muted, fontSize = 12.sp)
+                    }
+                    else -> {
+                        val distance = nearest.second
+                        val distanceText = if (distance < 1000) "${distance.roundToInt()} m" else String.format("%.1f km", distance / 1000)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("离你最近", color = ui.muted, fontSize = 11.sp)
+                                Text("${nearest.first.name}站", color = ui.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("距你约 $distanceText", color = ui.muted, fontSize = 11.sp)
+                            }
+                            Text(
+                                "查看车站 ›",
+                                color = ui.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        vm.selectStation(nearest.first.i)
+                                        onOpenMap()
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        if (rows.isEmpty()) {
+                            Text("最近 24 小时没有从该站出发的车次。", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        } else {
+                            for (r in rows) {
+                                val st = m.stations[r.station]
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            vm.setTime(r.dep - 60000L)
+                                            vm.selectTrain(r.t, r.day, fly = false)
+                                            if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
+                                            onOpenMap()
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TrainBadge(r.t.code, r.t.cls, theme, ui, width = 56.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "${m.stations[r.t.st[0]].name} → ${m.stations[r.t.st[r.t.n - 1]].name}",
+                                            color = ui.text,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "${fmtClock(r.dep)} 开 · ${st.name} · ${TRAIN_CLASS_NAMES[r.t.cls] ?: "旅客列车"}",
+                                            color = ui.muted,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        if (r.isDwelling(now)) {
+                                            Text("距发车", color = ui.muted, fontSize = 9.sp)
+                                            Text(countdownClock(r.dep - now), color = ui.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        } else {
+                                            Text(fmtClock(r.dep), color = ui.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                            Text(dayLabel(r.dep, c.dayNum), color = ui.muted, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

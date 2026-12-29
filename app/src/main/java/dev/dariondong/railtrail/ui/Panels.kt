@@ -1024,7 +1024,45 @@ fun OdPanel(
                     } else if (xs.isEmpty()) {
                         item { OdEmpty("没有找到换乘一次能到达的方案，可能需要换乘两次以上。", ui) }
                     } else {
-                        itemsIndexed(xs) { _, o -> OdTransferRow(o, day, vm.timeMs, theme, ui, m) { onPickLeg(it) } }
+                        val hasSameStation = xs.any { it.x == it.y }
+                        val fastest = xs.minOfOrNull { it.dur }
+                        item {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                SmallButton("全部", { vm.setOdXferSame(false) }, ui, selected = !od.xferSameStation, height = 26.dp)
+                                SmallButton(
+                                    "同站换乘",
+                                    { vm.setOdXferSame(true) },
+                                    ui,
+                                    selected = od.xferSameStation,
+                                    enabled = hasSameStation,
+                                    height = 26.dp,
+                                )
+                                val sorts = listOf("dep" to "出发早", "arr" to "到达早", "dur" to "耗时短")
+                                for ((k, n) in sorts) {
+                                    SmallButton(n, { vm.setOdXferSort(k) }, ui, selected = od.xferSort == k, height = 26.dp)
+                                }
+                            }
+                        }
+                        val shown = xs
+                            .filter { !od.xferSameStation || it.x == it.y }
+                            .let { list ->
+                                when (od.xferSort) {
+                                    "arr" -> list.sortedWith(compareBy<TransferOption> { it.arr }.thenBy { it.dep })
+                                    "dur" -> list.sortedWith(compareBy<TransferOption> { it.dur }.thenBy { it.dep })
+                                    else -> list.sortedWith(compareBy<TransferOption> { it.dep }.thenBy { it.arr })
+                                }
+                            }
+                        if (shown.isEmpty()) {
+                            item { OdEmpty("没有同站换乘方案，切换到“全部”可查看同城换站方案。", ui) }
+                        } else {
+                            itemsIndexed(shown) { _, o ->
+                                OdTransferRow(o, day, vm.timeMs, theme, ui, m, fastest = fastest == o.dur) { onPickLeg(it) }
+                            }
+                        }
                     }
                 } else {
                     item {
@@ -1139,7 +1177,7 @@ private fun OdLegRow(leg: Leg, baseDay: Int, now: Long, theme: RpTheme, ui: UiCo
 }
 
 @Composable
-private fun OdTransferRow(o: TransferOption, baseDay: Int, now: Long, theme: RpTheme, ui: UiColors, model: Model, onClick: (Leg) -> Unit) {
+private fun OdTransferRow(o: TransferOption, baseDay: Int, now: Long, theme: RpTheme, ui: UiColors, model: Model, fastest: Boolean, onClick: (Leg) -> Unit) {
     val d0 = dayStartMs(baseDay)
     val xName = model.stations[o.x].name
     val yName = model.stations[o.y].name
@@ -1155,6 +1193,9 @@ private fun OdTransferRow(o: TransferOption, baseDay: Int, now: Long, theme: RpT
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
+            if (fastest) {
+                Text("最快", color = ui.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 6.dp))
+            }
             Text("全程 ${fmtDur(o.dur)}", color = ui.muted, fontSize = 11.sp)
         }
         TransferLegRow(o.a, o.x, o.y, baseDay, now, theme, ui, model, onClick)
