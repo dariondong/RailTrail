@@ -291,6 +291,7 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     onClick = { showSubscribe = true },
                     ui = ui,
                     selected = existingSubscription != null,
+                    enabled = existingSubscription != null || rel <= t.end,
                 )
                 SmallButton("跟随", { vm.toggleFollow() }, ui, selected = vm.follow)
                 SmallButton("全程", { vm.stopFollowAndFit(t) }, ui)

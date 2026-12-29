@@ -285,6 +285,37 @@ fun HomeTab(
             }
         }
 
+        if (activeSubscriptions.isNotEmpty()) {
+            item(key = "subscriptions-title") {
+                SectionHeader(title = "我的订阅", trailing = "", ui = ui, onTrailing = {})
+            }
+            items(activeSubscriptions, key = { "sub-${it.id}" }) { sub ->
+                SubscriptionCard(
+                    ui = ui,
+                    theme = theme,
+                    sub = sub,
+                    now = now,
+                    modifier = Modifier.animateItem(),
+                    onOpen = {
+                        val train = m.trains.getOrNull(sub.ti)?.takeIf { it.code == sub.code }
+                            ?: m.trainByCode[sub.code]?.firstOrNull { it.ti == sub.ti }
+                            ?: m.trainByCode[sub.code]?.firstOrNull()
+                        if (train != null) {
+                            vm.setTime(now)
+                            vm.selectTrain(
+                                t = train,
+                                day = sub.day,
+                                leg = if (sub.isFull) null else intArrayOf(sub.startK, sub.endK),
+                                fly = true,
+                            )
+                            onOpenMap()
+                        }
+                    },
+                    onRemove = { vm.removeSubscription(sub.id) },
+                )
+            }
+        }
+
         item(key = "chips") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
@@ -372,37 +403,6 @@ fun HomeTab(
                     if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
                     onOpenMap()
                 }
-            }
-        }
-
-        if (activeSubscriptions.isNotEmpty()) {
-            item(key = "subscriptions-title") {
-                SectionHeader(title = "我的订阅", trailing = "", ui = ui, onTrailing = {})
-            }
-            items(activeSubscriptions, key = { "sub-${it.id}" }) { sub ->
-                SubscriptionCard(
-                    ui = ui,
-                    theme = theme,
-                    sub = sub,
-                    now = now,
-                    modifier = Modifier.animateItem(),
-                    onOpen = {
-                        val train = m.trains.getOrNull(sub.ti)?.takeIf { it.code == sub.code }
-                            ?: m.trainByCode[sub.code]?.firstOrNull { it.ti == sub.ti }
-                            ?: m.trainByCode[sub.code]?.firstOrNull()
-                        if (train != null) {
-                            vm.setTime(now)
-                            vm.selectTrain(
-                                t = train,
-                                day = sub.day,
-                                leg = if (sub.isFull) null else intArrayOf(sub.startK, sub.endK),
-                                fly = true,
-                            )
-                            onOpenMap()
-                        }
-                    },
-                    onRemove = { vm.removeSubscription(sub.id) },
-                )
             }
         }
 

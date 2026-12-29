@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -34,7 +35,9 @@ object SubscriptionNotifier {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         val subs = SubscriptionStore.pruneExpired(app, now).filter { it.endMs > now }
-        if (subs.isEmpty() || !NotificationManagerCompat.from(app).areNotificationsEnabled()) {
+        val enabled = NotificationManagerCompat.from(app).areNotificationsEnabled()
+        Log.i("RailSub", "refresh subs=${subs.size} enabled=$enabled")
+        if (subs.isEmpty() || !enabled) {
             app.stopService(Intent(app, SubscriptionService::class.java))
             return
         }
@@ -85,7 +88,9 @@ class SubscriptionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val now = System.currentTimeMillis()
         val subs = SubscriptionStore.pruneExpired(this, now).filter { it.endMs > now }
-        if (subs.isEmpty() || !NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+        val enabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        Log.i("RailSub", "start subs=${subs.size} enabled=$enabled fg=$foregroundId")
+        if (subs.isEmpty() || !enabled) {
             stopAll(fallback = foregroundId == null)
             return START_NOT_STICKY
         }
@@ -120,6 +125,7 @@ class SubscriptionService : Service() {
             return
         }
         val first = subs.first()
+        Log.i("RailSub", "update subs=${subs.size} fg=$foregroundId first=${first.id}")
         val firstId = notificationId(first)
         val firstNotif = build(first, now)
         if (foregroundId != firstId) {
@@ -138,6 +144,7 @@ class SubscriptionService : Service() {
     }
 
     private fun stopAll(fallback: Boolean) {
+        Log.i("RailSub", "stopAll fallback=$fallback fg=$foregroundId posted=$posted")
         loop?.cancel()
         loop = null
         if (fallback && foregroundId == null) {

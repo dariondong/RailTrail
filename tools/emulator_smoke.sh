@@ -111,9 +111,13 @@ if tap_by_text "车次、车站" any; then
     shot 05b-subscribe-dialog.png
     capture_ui screens/ui-subscribe-dialog.xml
     if tap_by_text "确认订阅" any; then
-      sleep 4
+      sleep 8
       shot 05c-subscribed.png
       capture_ui screens/ui-subscribed.xml
+      adb shell dumpsys package dev.dariondong.railtrail > screens/package-dump.txt 2>&1 || true
+      adb shell cmd appops get dev.dariondong.railtrail POST_NOTIFICATION >> screens/package-dump.txt 2>&1 || true
+      adb logcat -d -s RailSub:I > screens/subscription-log.txt 2>&1 || true
+      adb shell dumpsys activity services dev.dariondong.railtrail > screens/subscription-service.txt 2>&1 || true
       adb shell dumpsys notification --noredact > screens/notifications.txt 2>&1 || true
     fi
   fi
@@ -124,6 +128,7 @@ if tap_by_text "车次、车站" any; then
   sleep 2
   shot 05d-home-subscription.png
   capture_ui screens/ui-home-subscription.xml
+  adb shell dumpsys notification --noredact > screens/notifications-home.txt 2>&1 || true
 fi
 
 # Station-to-station tab: Beijing -> Shanghai.
