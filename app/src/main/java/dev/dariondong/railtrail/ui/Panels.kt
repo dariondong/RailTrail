@@ -101,6 +101,7 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
     val S = { k: Int -> m.stations[t.st[k]].name }
     val ctx = LocalContext.current
     var showSubscribe by remember { mutableStateOf(false) }
+    var showRail by remember { mutableStateOf(false) }
     val existingSubscription = vm.subscriptionFor(t, day)
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -352,6 +353,7 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     enabled = existingSubscription != null || rel <= t.end,
                 )
                 SmallButton("跟随", { vm.toggleFollow() }, ui, selected = vm.follow)
+                SmallButton("历史担当", { showRail = true }, ui)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
             Row(
@@ -486,6 +488,15 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                 }
             }
         }
+    }
+
+    if (showRail) {
+        RailReLookupDialog(
+            ui = ui,
+            initialMode = "train",
+            initialQuery = t.code,
+            onDismiss = { showRail = false },
+        )
     }
 
     if (showSubscribe) {

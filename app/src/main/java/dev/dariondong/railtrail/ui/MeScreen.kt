@@ -67,6 +67,7 @@ fun MeTab(
     }
     var picker by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
+    var railOpen by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
     val generated = remember(meta.generatedAt) {
         runCatching {
@@ -109,6 +110,15 @@ fun MeTab(
                     }
                     Text("编辑 ›", color = ui.accent, fontSize = 12.sp)
                 }
+            }
+        }
+
+        item(key = "rail-title") {
+            MeSectionTitle("车迷数据", ui)
+        }
+        item(key = "rail") {
+            MeCard(ui) {
+                MeLinkRow("历史担当 · 车组近期担当（rail.re）", ui) { railOpen = true }
             }
         }
 
@@ -268,7 +278,7 @@ fun MeTab(
             text = {
                 Column {
                     Text(
-                        "路网、车站、车次时刻与底图数据默认内置在 APK 中；只有你在“我的 → 检查并更新数据”主动点击时，应用才会联网下载公开的最新时刻表。通知权限只用于显示订阅车次的进度通知（Android 16 上可提升为实时活动/状态栏胶囊）。",
+                        "路网、车站、车次时刻与底图数据默认内置在 APK 中；只有你在“我的 → 检查并更新数据”主动点击，或使用“车迷数据”查询 rail.re 的历史担当时，应用才会联网。车迷查询只发送你输入的车次或车组号，不携带其他个人信息。通知权限只用于显示订阅车次的进度通知（Android 16 上可提升为实时活动/状态栏胶囊）。",
                         color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -288,6 +298,10 @@ fun MeTab(
 
     if (profileOpen) {
         ProfileDialog(vm, ui, onDismiss = { profileOpen = false })
+    }
+
+    if (railOpen) {
+        RailReLookupDialog(ui = ui, initialMode = "emu", initialQuery = "", onDismiss = { railOpen = false })
     }
 }
 

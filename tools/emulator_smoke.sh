@@ -113,6 +113,13 @@ if tap_by_text "车次、车站" any; then
     capture_ui screens/ui-panel-expanded.xml
     if tap_by_text "收起时刻表" any; then sleep 1; fi
   fi
+  # Optional rail.re train history lookup.
+  if tap_by_text "历史担当" any; then
+    sleep 6
+    shot 05f-rail-history.png
+    capture_ui screens/ui-rail-history.xml
+    if tap_by_text "关闭" any; then sleep 1; fi
+  fi
   # Generate a share card and open the system share sheet.
   if tap_by_text "分享" any; then
     sleep 3

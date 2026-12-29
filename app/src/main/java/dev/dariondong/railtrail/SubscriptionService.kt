@@ -59,7 +59,7 @@ object SubscriptionNotifier {
 class SubscriptionService : Service() {
     companion object {
         const val ACTION_REFRESH = "dev.dariondong.railtrail.SUBSCRIPTION_REFRESH"
-        private const val CHANNEL_ID = "rail_subscription_live"
+        private const val CHANNEL_ID = "rail_subscription_live2"
         private const val FALLBACK_ID = 0x7A11
         private const val UPDATE_MS = 5_000L
 
@@ -183,8 +183,11 @@ class SubscriptionService : Service() {
     private fun build(sub: TrainSubscription, now: Long): Notification {
         ensureChannel()
         val full = sub.isFull
-        val title = if (full) "${sub.code} ${sub.origin} → ${sub.destination}"
-        else "${sub.code} ${sub.startStation} → ${sub.endStation}"
+        val title = when {
+            now < sub.startMs -> "待发车 · ${sub.code}"
+            now < sub.endMs -> "正在乘坐 · ${sub.code}"
+            else -> "已到达 · ${sub.code}"
+        }
         val startClock = fmtClock(cst(sub.startMs).minutes)
         val endClock = fmtClock(cst(sub.endMs).minutes)
         val text = when {
@@ -215,32 +218,58 @@ class SubscriptionService : Service() {
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val percent = (progress / 10).coerceIn(0, 100)
+        val route = if (full) "${sub.origin} → ${sub.destination}" else "${sub.startStation} → ${sub.endStation}"
+        val targetMs = if (now < sub.startMs) sub.startMs else sub.endMs
+        val countdown = now < sub.endMs
+        val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
-            .setContentText(text)
-            .setSubText(if (full) "全程" else "区段")
-            .setStyle(NotificationCompat.ProgressStyle().setProgress((progress / 10).coerceIn(0, 100)).setStyledByProgress(true))
-            .setProgress(1000, progress, false)
+            .setContentText("$route · $text")
+            .setProgress(100, percent, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setShowWhen(false)
+            .setAutoCancel(false)
+            .setShowWhen(countdown)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setColor(0xFF12B7F5.toInt())
             .setContentIntent(pi)
-            // Android 16 Live Updates / status-bar chip. These are no-ops on
-            // older releases; the notification remains a normal ongoing one.
             .setRequestPromotedOngoing(true)
             .setShortCriticalText(liveShortText)
-            .build()
+        if (countdown) {
+            b.setWhen(targetMs).setUsesChronometer(true).setChronometerCountDown(true)
+        }
+        if (Build.VERSION.SDK_INT >= 36) {
+            b.setStyle(
+                NotificationCompat.ProgressStyle()
+                    .setProgress(percent)
+                    .addProgressSegment(
+                        NotificationCompat.ProgressStyle.Segment(100)
+                            .setColor(0xFF12B7F5.toInt()),
+                    )
+                    .setStyledByProgress(true)
+                    .setProgressIndeterminate(false),
+            )
+        } else {
+            b.setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("$route · $text"),
+            )
+        }
+        return b.build()
     }
 
     private fun buildJourney(j: JourneySubscription, now: Long): Notification {
         ensureChannel()
-        val title = "${j.legs.joinToString(" → ") { it.code }} ${j.title}"
+        val codes = j.legs.joinToString(" → ") { it.code }
+        val title = when {
+            now < j.startMs -> "待出发 · $codes"
+            now < j.endMs -> "正在中转 · $codes"
+            else -> "已到达 · ${j.endStation}"
+        }
         val startClock = fmtClock(cst(j.startMs).minutes)
         val endClock = fmtClock(cst(j.endMs).minutes)
         val currentLeg = j.legs.firstOrNull { now >= it.startMs && now < it.endMs }
@@ -257,9 +286,6 @@ class SubscriptionService : Service() {
         }
         val progress = (j.progress(now) * 1000).toInt().coerceIn(0, 1000)
         val liveShortText = "中转 ${(progress / 10).coerceIn(0, 100)}%"
-        val legsText = j.legs.joinToString("\n") {
-            "${it.code} ${fmtClock(cst(it.startMs).minutes)} ${it.startStation} → ${fmtClock(cst(it.endMs).minutes)} ${it.endStation}"
-        }
         val open = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -269,29 +295,48 @@ class SubscriptionService : Service() {
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val percent = (progress / 10).coerceIn(0, 100)
+        val targetMs = if (now < j.startMs) j.startMs else j.endMs
+        val countdown = now < j.endMs
+        val content = "${j.startStation} → ${j.endStation} · $text"
+        val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
-            .setContentText(text)
-            .setSubText("中转")
-            .setStyle(
-                NotificationCompat.ProgressStyle()
-                    .setProgress((progress / 10).coerceIn(0, 100))
-                    .setStyledByProgress(true)
-            )
-            .setProgress(1000, progress, false)
+            .setContentText(content)
+            .setProgress(100, percent, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setShowWhen(false)
+            .setAutoCancel(false)
+            .setShowWhen(countdown)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setColor(0xFF12B7F5.toInt())
             .setContentIntent(pi)
             .setRequestPromotedOngoing(true)
             .setShortCriticalText(liveShortText)
-            .build()
+        if (countdown) {
+            b.setWhen(targetMs).setUsesChronometer(true).setChronometerCountDown(true)
+        }
+        if (Build.VERSION.SDK_INT >= 36) {
+            b.setStyle(
+                NotificationCompat.ProgressStyle()
+                    .setProgress(percent)
+                    .addProgressSegment(
+                        NotificationCompat.ProgressStyle.Segment(100)
+                            .setColor(0xFF12B7F5.toInt()),
+                    )
+                    .setStyledByProgress(true)
+                    .setProgressIndeterminate(false),
+            )
+        } else {
+            b.setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("$startClock ${j.startStation} → $endClock ${j.endStation} · $text"),
+            )
+        }
+        return b.build()
     }
 
     private fun ensureChannel() {
@@ -299,9 +344,11 @@ class SubscriptionService : Service() {
         val ch = NotificationChannel(
             CHANNEL_ID,
             "车次订阅",
-            NotificationManager.IMPORTANCE_DEFAULT,
+            NotificationManager.IMPORTANCE_LOW,
         ).apply {
             description = "订阅车次与中转行程的进度（实时活动）"
+            enableVibration(false)
+            setSound(null, null)
             setShowBadge(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
