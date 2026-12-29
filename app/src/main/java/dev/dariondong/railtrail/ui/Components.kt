@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,12 +41,22 @@ import dev.dariondong.railtrail.util.dayStartMs
 import dev.dariondong.railtrail.util.fmtClock
 
 @Composable
-fun TrainBadge(code: String, cls: Char, theme: RpTheme, ui: UiColors, big: Boolean = false) {
+fun TrainBadge(
+    code: String,
+    cls: Char,
+    theme: RpTheme,
+    ui: UiColors,
+    big: Boolean = false,
+    width: Dp? = null,
+) {
     val bg = Color(trainColor(cls, theme))
     val fg = if (theme == RpTheme.LIGHT) Color.White else Color(0xFF111111)
+    val shape = RoundedCornerShape(5.dp)
+    val sizeModifier = if (width != null) Modifier.width(width) else Modifier.widthIn(min = if (big) 46.dp else 40.dp)
     Box(
         Modifier
-            .clip(RoundedCornerShape(5.dp))
+            .then(sizeModifier)
+            .clip(shape)
             .background(bg)
             .padding(horizontal = if (big) 7.dp else 5.dp, vertical = if (big) 2.dp else 1.dp),
         contentAlignment = Alignment.Center,

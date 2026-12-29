@@ -590,9 +590,9 @@ private fun DwellingRow(
             .clip(RoundedCornerShape(8.dp))
             .clickable { onOpen(row) }
             .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        TrainBadge(t.code, t.cls, theme, ui)
+        TrainBadge(t.code, t.cls, theme, ui, width = 56.dp)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -615,13 +615,14 @@ private fun DwellingRow(
                 color = ui.faint,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
         Spacer(Modifier.width(6.dp))
-        Column(horizontalAlignment = Alignment.End) {
+        Column(Modifier.width(76.dp), horizontalAlignment = Alignment.End) {
             Text(
                 countdownClock(row.dep - now),
                 color = ui.accent,
@@ -764,7 +765,7 @@ private fun UpcomingTrainRow(
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TrainBadge(t.code, t.cls, theme, ui)
+                    TrainBadge(t.code, t.cls, theme, ui, width = 56.dp)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name}",
@@ -801,6 +802,7 @@ private fun UpcomingTrainRow(
                     color = ui.faint,
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
