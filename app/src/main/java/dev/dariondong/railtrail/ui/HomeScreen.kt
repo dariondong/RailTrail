@@ -545,35 +545,46 @@ private fun SubscriptionCard(
     val sameDate = startC.dayNum == endC.dayNum
     val startText = "${dateOfDayNum(startC.dayNum).substring(5).replace('-', '/')} ${fmtClock(startC.minutes)}"
     val endText = (if (sameDate) fmtClock(endC.minutes) else "${dateOfDayNum(endC.dayNum).substring(5).replace('-', '/')} ${fmtClock(endC.minutes)}")
-    val state = when {
-        now < sub.startMs -> "距发车 ${remainingLabel(sub.startMs - now)}"
-        now < sub.endMs -> "运行中 · 距到达 ${remainingLabel(sub.endMs - now)}"
-        else -> "已到达"
-    }
     val title = if (sub.isFull) "${sub.origin} → ${sub.destination}" else "${sub.startStation} → ${sub.endStation}"
+    val cls = TRAIN_CLASS_NAMES[sub.cls] ?: "旅客列车"
+    val remaining = when {
+        now < sub.startMs -> sub.startMs - now
+        now < sub.endMs -> sub.endMs - now
+        else -> 0L
+    }
+    val remainingTitle = if (active || now < sub.startMs) remainingLabel(remaining) else "已到达"
+    val countdownCaption = when {
+        now < sub.startMs -> "距发车"
+        now < sub.endMs -> "距到达"
+        else -> ""
+    }
+    val accent = if (active) ui.ok else ui.accent
+
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = ui.cardSolid,
         border = BorderStroke(1.dp, ui.border),
+        shadowElevation = 4.dp,
         modifier = modifier.fillMaxWidth().clickable { onOpen() },
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TrainBadge(sub.code, sub.cls, theme, ui, width = 56.dp)
-                Spacer(Modifier.width(8.dp))
+                TrainBadge(sub.code, sub.cls, theme, ui, big = true, width = 64.dp)
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         title,
                         color = ui.text,
-                        fontSize = 15.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        "${if (sub.isFull) "全程" else "区段"} · $startText → $endText",
+                        "$cls · ${if (sub.isFull) "全程" else "区段"} · $startText → $endText",
                         color = ui.muted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -588,27 +599,78 @@ private fun SubscriptionCard(
                         .padding(horizontal = 4.dp, vertical = 3.dp),
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.weight(1f)) {
+                    Text(
+                        remainingTitle,
+                        color = accent,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    if (countdownCaption.isNotEmpty()) {
+                        Text(
+                            countdownCaption,
+                            color = ui.muted,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(bottom = 5.dp),
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        "${(progress * 100).toInt()}%",
+                        color = ui.accent,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "行程进度",
+                        color = ui.muted,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(ui.input)
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth(progress)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (active) ui.ok else ui.accent)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(accent)
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(state, color = if (active) ui.ok else ui.muted, fontSize = 12.sp, maxLines = 1)
+                Text(
+                    if (sub.isFull) "全程" else "区段",
+                    color = ui.accent,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(ui.active)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
                 Spacer(Modifier.weight(1f))
-                Text("${(progress * 100).toInt()}%", color = ui.muted, fontSize = 11.sp, maxLines = 1)
+                Text(
+                    "查看车次 ›",
+                    color = ui.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
             }
         }
     }
