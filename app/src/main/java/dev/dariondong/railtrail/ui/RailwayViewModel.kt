@@ -90,6 +90,7 @@ data class OdState(
     val transferring: Boolean = false,
     val xferSort: String = "dep",
     val xferSameStation: Boolean = false,
+    val resultTab: String = "direct",
 )
 
 sealed interface SearchItem {
@@ -145,6 +146,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var subscriptions by mutableStateOf<List<TrainSubscription>>(emptyList())
     var dataUpdating by mutableStateOf(false)
     var dataUpdateMessage by mutableStateOf("")
+    var trainPanelExpanded by mutableStateOf(false)
 
     val frame = FrameData()
     var frameVersion by mutableStateOf(0)
@@ -453,7 +455,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     private fun focusCamera(lon: Double, lat: Double, zoom: Double): MapCamera {
         if (viewportW <= 0 || viewportH <= 0) return MapCamera(lon, lat, zoom)
         val ws = Projection.worldSize(zoom)
-        val targetY = if (compact()) viewportH * 0.30 else viewportH / 2.0
+        val targetY = if (compact()) viewportH * 0.25 else viewportH / 2.0
         val cy = Projection.mercY(lat) - (targetY - viewportH / 2.0) / ws
         return MapCamera(lon, Projection.latOf(cy), zoom)
     }
@@ -648,6 +650,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         pendingFitRoute = null
         selectedTrain = null
         selectedStation = null
+        trainPanelExpanded = false
         follow = false
         playbackOf = null
         od = od.copy(open = false)
@@ -890,6 +893,16 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         od = od.copy(xferSameStation = v)
     }
 
+    fun toggleTrainPanelExpanded() {
+        trainPanelExpanded = !trainPanelExpanded
+    }
+
+    fun setOdResultTab(tab: String) {
+        val next = od.copy(resultTab = tab)
+        od = next
+        if (tab == "transfer" && !next.xferShown) showTransfers()
+    }
+
     fun runOd() {
         val m = model ?: return
         val cur = od
@@ -907,7 +920,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         od = cur.copy(
             day = day, loading = true, direct = null, xfer = null,
             xferShown = false, transferring = false,
-            xferSort = "dep", xferSameStation = false,
+            xferSort = "dep", xferSameStation = false, resultTab = "direct",
         )
         viewModelScope.launch {
             val (direct, xfer) = withContext(Dispatchers.Default) {

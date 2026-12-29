@@ -356,6 +356,12 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     },
                     ui = ui,
                 )
+                SmallButton(
+                    text = if (vm.trainPanelExpanded) "收起时刻表" else "展开时刻表",
+                    onClick = { vm.toggleTrainPanelExpanded() },
+                    ui = ui,
+                    selected = vm.trainPanelExpanded,
+                )
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
             val listState = rememberLazyListState()
@@ -981,7 +987,7 @@ fun OdPanel(
                         SmallButton("查询", { vm.runOd() }, ui, primary = true, height = 28.dp)
                     }
                     val directCount = od.direct?.size ?: 0
-                    if (directCount >= 2) {
+                    if (directCount >= 2 && od.resultTab != "transfer") {
                         FlowRow(
                             modifier = Modifier.padding(top = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1044,11 +1050,17 @@ fun OdPanel(
                         }
                     }
                 }
-                if (list.isEmpty()) {
-                    item { OdEmpty(if (direct.isEmpty()) "这一天没有直达车次。" else "没有符合筛选条件的车次。", ui) }
+                item {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        SmallButton("直达 ${direct.size}", { vm.setOdResultTab("direct") }, ui, selected = od.resultTab != "transfer", height = 28.dp)
+                        SmallButton("中转", { vm.setOdResultTab("transfer") }, ui, selected = od.resultTab == "transfer", height = 28.dp)
+                    }
                 }
-                itemsIndexed(list) { _, leg -> OdLegRow(leg, day, vm.timeMs, theme, ui, m) { onPickLeg(leg) } }
-
+                if (od.resultTab == "transfer") {
                 if (od.xferShown) {
                     item {
                         Box(
@@ -1118,6 +1130,13 @@ fun OdPanel(
                         }
                     }
                 }
+                } else {
+                    if (list.isEmpty()) {
+                        item { OdEmpty(if (direct.isEmpty()) "这一天没有直达车次。" else "没有符合筛选条件的车次。", ui) }
+                    }
+                itemsIndexed(list) { _, leg -> OdLegRow(leg, day, vm.timeMs, theme, ui, m) { onPickLeg(leg) } }
+                }
+
                 item {
                     Text(
                         "时刻来自 12306（${m.dates.first().substring(5)} ~ ${m.dates.last().substring(5)}），仅供参考；余票和票价请以 12306 为准。点车次可在地图上查看。",

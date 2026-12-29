@@ -448,11 +448,12 @@ private fun MapTab(
                                     val h = (maxH - 264.dp).coerceAtLeast(240.dp)
                                     Modifier.align(Alignment.TopStart).padding(start = 8.dp, end = 8.dp, top = 96.dp).fillMaxWidth().height(h)
                                 } else {
+                                    val expanded = k == 1 && vm.trainPanelExpanded
                                     Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                                        .padding(start = 8.dp, end = 8.dp, bottom = if (expanded) 8.dp else 160.dp)
                                         .fillMaxWidth()
-                                        .heightIn(max = maxH * 0.56f)
+                                        .heightIn(max = maxH * if (expanded) 0.60f else 0.50f)
                                 }
                             } else {
                                 if (k == 3) {
@@ -473,7 +474,7 @@ private fun MapTab(
                 // On phones the time bar and the train/station sheet compete for
                 // the same bottom space; hide the bar while a sheet is open so the
                 // stop timetable is no longer covered.
-                if (!(compact && (kind == 1 || kind == 2))) {
+                if (!(compact && kind == 1 && vm.trainPanelExpanded)) {
                     TimeBar(
                         vm = vm,
                         ui = ui,

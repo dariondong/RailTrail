@@ -173,7 +173,7 @@ object ShareCard {
         // Progress
         fill.color = 0xFFE6ECF2.toInt()
         c.drawRoundRect(RectF(80f, 790f, 1000f, 806f), 8f, 8f, fill)
-        fill.color = if (rel >= t.start && rel <= t.end) accent else classColor
+        fill.color = if (rel >= t.start && rel <= t.end) accent else clsColor
         c.drawRoundRect(RectF(80f, 790f, 80f + 920f * frac.toFloat(), 806f), 8f, 8f, fill)
         val pctPaint = textPaint(26f, accent, bold = true)
         pctPaint.textAlign = Paint.Align.RIGHT
