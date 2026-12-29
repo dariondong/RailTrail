@@ -230,7 +230,13 @@ fun HomeTab(
 
         item(key = "hero") {
             if (homePlace == null) {
-                SetupStationCard(ui) { picker = true }
+                SetupStationCard(
+                    ui = ui,
+                    onPick = { picker = true },
+                    onPopular = { name ->
+                        if (m.cityStations[name] != null) vm.updateHomePlace(m.cityPlace(name))
+                    },
+                )
             } else {
                 HeroNextCard(
                     vm = vm,
@@ -387,7 +393,7 @@ private fun SectionHeader(title: String, trailing: String, ui: UiColors, onTrail
 }
 
 @Composable
-private fun SetupStationCard(ui: UiColors, onPick: () -> Unit) {
+private fun SetupStationCard(ui: UiColors, onPick: () -> Unit, onPopular: (String) -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = ui.cardSolid,
@@ -405,7 +411,15 @@ private fun SetupStationCard(ui: UiColors, onPick: () -> Unit) {
                 lineHeight = 18.sp,
             )
             Spacer(Modifier.height(12.dp))
-            SmallButton("选择常用车站", onPick, ui, primary = true, height = 34.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SmallButton("选择常用车站", onPick, ui, primary = true, height = 34.dp)
+                Spacer(Modifier.width(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (name in listOf("北京", "上海", "广州")) {
+                        SmallButton(name, { onPopular(name) }, ui, height = 28.dp)
+                    }
+                }
+            }
         }
     }
 }
