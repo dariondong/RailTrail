@@ -17,12 +17,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import dev.dariondong.railtrail.data.Basemap
 import dev.dariondong.railtrail.data.MapPoly
 import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.util.dayStartMs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -196,37 +200,41 @@ private class StaticMapCache {
     var width: Int = 0
     var height: Int = 0
     var density: Float = 0f
-    var builtAtNs: Long = 0L
-    var rebuildTick: Int = -1
+    var spare: Bitmap? = null
 
-    fun rebuild(
-        m: Model,
-        bm: Basemap,
-        mp: MapPaths,
+    fun acquireBuffer(w: Int, h: Int): Bitmap {
+        val s = spare
+        spare = null
+        if (s != null && !s.isRecycled && s.width == w && s.height == h) return s
+        if (s != null && !s.isRecycled) s.recycle()
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    fun releaseBuffer(buffer: Bitmap) {
+        if (buffer.isRecycled) return
+        spare?.let { if (it !== buffer && !it.isRecycled) it.recycle() }
+        spare = buffer
+    }
+
+    fun install(
+        bitmap: Bitmap,
         camera: MapCamera,
         theme: RpTheme,
         traffic: Boolean,
         w: Int,
         h: Int,
         d: Float,
-        C: MapColors,
     ) {
-        val old = bitmap
-        val bmp = if (old != null && old.width == w && old.height == h) {
-            old
-        } else {
-            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        }
-        drawStaticMap(Canvas(bmp), m, bm, mp, camera, C, traffic, w, h, d)
-        if (old != null && old !== bmp) old.recycle()
-        bitmap = bmp
+        val old = this.bitmap
+        this.bitmap = bitmap
         this.camera = camera
         this.theme = theme
         this.traffic = traffic
         width = w
         height = h
         density = d
-        builtAtNs = System.nanoTime()
+        spare?.let { if (it !== old && !it.isRecycled) it.recycle() }
+        spare = old
     }
 }
 
@@ -435,14 +443,56 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
     }
     val dotBuffers = remember { Array(10) { FloatArray(40000) } }
     val dotCounts = remember { IntArray(10) }
-    val staticTick = remember { mutableStateOf(0) }
+    val buildRequest = remember { mutableStateOf(0) }
+    val cacheVersion = remember { mutableStateOf(0) }
+    val densityValue = LocalDensity.current.density
 
-    // Re-render the static bitmap once the camera settles after a gesture /
-    // programmatic fly-to. Between rebuilds the previous bitmap is reused.
+    // Request a background static-map rebuild after the camera has settled.
     LaunchedEffect(vm, model, basemap) {
-        snapshotFlow { vm.camera }.collectLatest {
-            delay(260)
-            staticTick.value++
+        snapshotFlow { Triple(vm.camera, vm.theme, vm.traffic) }.collectLatest {
+            if (staticCache.bitmap != null) delay(260)
+            buildRequest.value++
+        }
+    }
+    // While following a train the camera never settles; refresh once a second.
+    LaunchedEffect(vm.follow, vm.playing, vm.mapActive) {
+        while (vm.follow && vm.playing && vm.mapActive) {
+            delay(1000)
+            buildRequest.value++
+        }
+    }
+    // Render the expensive static layer (72k edges + labels) on a background
+    // thread. The previous bitmap stays on screen and is transformed until the
+    // new one is ready, so gestures no longer pause for rasterisation.
+    LaunchedEffect(vm, model, basemap, paths) {
+        snapshotFlow { Triple(buildRequest.value, vm.viewportW, vm.viewportH) }.collect { (_, w, h) ->
+            if (w <= 0 || h <= 0) return@collect
+            val m = model ?: return@collect
+            val bm = basemap ?: return@collect
+            val mp = paths ?: return@collect
+            val cam = vm.camera
+            val theme = vm.theme
+            val traffic = vm.traffic
+            val d = densityValue
+            val cache = staticCache
+            if (cache.bitmap != null && cache.camera == cam && cache.theme == theme &&
+                cache.traffic == traffic && cache.width == w && cache.height == h && cache.density == d
+            ) {
+                return@collect
+            }
+            val colors = if (theme == RpTheme.DARK) DARK_MAP_COLORS else LIGHT_MAP_COLORS
+            val buffer = cache.acquireBuffer(w, h)
+            var installed = false
+            try {
+                withContext(Dispatchers.Default) {
+                    drawStaticMap(Canvas(buffer), m, bm, mp, cam, colors, traffic, w, h, d)
+                }
+                cache.install(buffer, cam, theme, traffic, w, h, d)
+                installed = true
+                cacheVersion.value++
+            } finally {
+                if (!installed) cache.releaseBuffer(buffer)
+            }
         }
     }
 
@@ -472,8 +522,8 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
         val frame = vm.frame
         val labelsOn = vm.labels
         val traffic = vm.traffic
-        val settleTick = staticTick.value
-        if (settleTick < 0) return@Canvas
+        val cacheVersionRead = cacheVersion.value
+        if (cacheVersionRead < 0) return@Canvas
 
         val w = size.width
         val h = size.height
@@ -491,23 +541,8 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
         c.drawColor(C.ocean)
 
         val cache = staticCache
-        val now = System.nanoTime()
-        val follow = vm.follow
-        val viewportChanged = cache.bitmap == null ||
-            cache.width != wInt || cache.height != hInt ||
-            cache.density != d || cache.theme != theme || cache.traffic != traffic
-        val cameraDiffers = cache.camera != camera
-        // Rebuild after the camera settles (or once a second while following a
-        // train). Rebuilding on every gesture frame was the main cause of the
-        // map jank: the old code kept rasterising 72k edges into a bitmap while
-        // the user was still pinching.
-        val settled = cache.rebuildTick != settleTick
-        if (viewportChanged || (cameraDiffers && (settled || (follow && now - cache.builtAtNs > 1_000_000_000L)))) {
-            cache.rebuild(m, bm, mp, camera, theme, traffic, wInt, hInt, d, C)
-            cache.rebuildTick = settleTick
-        }
         val cached = cache.bitmap
-        if (cached != null) {
+        if (cached != null && cache.width == wInt && cache.height == hInt && !cached.isRecycled) {
             if (cache.camera != camera) {
                 val ws0 = Projection.worldSize(cache.camera.zoom)
                 val ws1 = Projection.worldSize(zoom)

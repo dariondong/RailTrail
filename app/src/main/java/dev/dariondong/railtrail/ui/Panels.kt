@@ -466,6 +466,7 @@ private fun SubscriptionDialog(
     val m = vm.model ?: return
     val S = { k: Int -> m.stations[t.st[k]].name }
     var full by remember { mutableStateOf(existing?.isFull ?: (vm.selectedLeg == null)) }
+    var pickStart by remember { mutableStateOf(true) }
     var start by remember { mutableStateOf(existing?.startK ?: vm.selectedLeg?.getOrNull(0) ?: 0) }
     var end by remember { mutableStateOf(existing?.endK ?: vm.selectedLeg?.getOrNull(1) ?: (t.n - 1)) }
     val maxStart = (t.n - 2).coerceAtLeast(0)
@@ -505,24 +506,94 @@ private fun SubscriptionDialog(
                 }
                 if (!full) {
                     Spacer(Modifier.height(12.dp))
-                    StopPicker(
-                        label = "上车",
-                        selected = effStart,
-                        options = (0 until t.n - 1).toList(),
-                        name = S,
-                        ui = ui,
-                    ) { k ->
-                        start = k
-                        if (end <= k) end = (k + 1).coerceAtMost(t.n - 1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StopChoice(
+                            label = "上车站",
+                            station = S(effStart),
+                            time = "${fmtClock(t.dep[effStart].toDouble())} 开",
+                            active = pickStart,
+                            ui = ui,
+                            modifier = Modifier.weight(1f),
+                            onClick = { pickStart = true },
+                        )
+                        StopChoice(
+                            label = "下车站",
+                            station = S(effEnd),
+                            time = "${fmtClock(t.arr[effEnd].toDouble())} 到",
+                            active = !pickStart,
+                            ui = ui,
+                            modifier = Modifier.weight(1f),
+                            onClick = { pickStart = false },
+                        )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    StopPicker(
-                        label = "下车",
-                        selected = effEnd,
-                        options = (effStart + 1 until t.n).toList(),
-                        name = S,
-                        ui = ui,
-                    ) { k -> end = k }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "点选经停站设置${if (pickStart) "上车站" else "下车站"}",
+                        color = ui.muted,
+                        fontSize = 10.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val listState = rememberLazyListState(
+                        initialFirstVisibleItemIndex = (minOf(effStart, effEnd) - 2).coerceAtLeast(0)
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 236.dp),
+                    ) {
+                        items(t.n) { k ->
+                            val inRange = k in effStart..effEnd
+                            val bg = when {
+                                k == effStart || k == effEnd -> ui.active.copy(alpha = 0.75f)
+                                inRange -> ui.active.copy(alpha = 0.35f)
+                                else -> Color.Transparent
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(bg)
+                                    .clickable {
+                                        if (pickStart) {
+                                            val ns = k.coerceAtMost(t.n - 2)
+                                            start = ns
+                                            if (end <= ns) end = ns + 1
+                                            pickStart = false
+                                        } else {
+                                            val ne = k.coerceAtLeast(1)
+                                            end = ne
+                                            if (start >= ne) start = (ne - 1).coerceAtLeast(0)
+                                            pickStart = false
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("${k + 1}", color = ui.faint, fontSize = 11.sp, modifier = Modifier.width(22.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            S(k),
+                                            color = ui.text,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (k == effStart || k == effEnd) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (k == effStart) Tag("上车", ui)
+                                        if (k == effEnd) Tag("下车", ui)
+                                    }
+                                    Text(
+                                        "${if (k == 0) "始发" else fmtClock(t.arr[k].toDouble()) + " 到"} · ${if (k == t.n - 1) "终到" else fmtClock(t.dep[k].toDouble()) + " 开"} · 累计 ${if (t.dist[k] >= 0 && t.anchors.isNotEmpty()) ((t.dist[k] - t.dist[t.anchors[0]]) / 1000).roundToInt() else 0} km",
+                                        color = ui.muted,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border.copy(alpha = 0.5f)))
+                        }
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(
@@ -612,6 +683,37 @@ private fun StopPicker(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun StopChoice(
+    label: String,
+    station: String,
+    time: String,
+    active: Boolean,
+    ui: UiColors,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) ui.active else ui.input)
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(label, color = if (active) ui.accent else ui.muted, fontSize = 10.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            station,
+            color = ui.text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(time, color = ui.muted, fontSize = 11.sp, maxLines = 1)
     }
 }
 

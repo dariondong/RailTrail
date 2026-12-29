@@ -204,7 +204,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                             val st = m.state(t, rel)
                             if (st != null) {
                                 flyJob?.cancel()
-                                camera = camera.copy(lon = st.lon, lat = st.lat)
+                                camera = focusCamera(st.lon, st.lat, camera.zoom)
                             }
                         }
                     }
@@ -212,9 +212,9 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                 // Trains move very slowly in real time; refreshing every 500 ms
                 // keeps them visually smooth while reducing main-thread work a lot.
                 val computeInterval = when {
-                    live -> 1000L
-                    speed <= 10 -> 500L
-                    speed < 60 -> 150L
+                    live -> 2000L
+                    speed <= 10 -> 1000L
+                    speed < 60 -> 250L
                     else -> 100L
                 }
                 if (mapActive && playing && up - lastCompute >= computeInterval) {
@@ -329,8 +329,23 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    /**
+     * Point the camera at a lon/lat. On phones the detail sheet occupies the
+     * lower part of the map, so the chosen train/station is placed in the upper
+     * half of the visible map instead of dead centre.
+     */
+    private fun focusCamera(lon: Double, lat: Double, zoom: Double): MapCamera {
+        if (viewportW <= 0 || viewportH <= 0) return MapCamera(lon, lat, zoom)
+        val ws = Projection.worldSize(zoom)
+        val targetY = if (compact()) viewportH * 0.30 else viewportH / 2.0
+        val cy = Projection.mercY(lat) - (targetY - viewportH / 2.0) / ws
+        return MapCamera(lon, Projection.latOf(cy), zoom)
+    }
+
     fun flyTo(lon: Double, lat: Double, zoom: Double, durationMs: Long = 450) {
-        animateCamera(MapCamera(lon, lat, zoom.coerceIn(Projection.MIN_ZOOM, Projection.MAX_ZOOM)), durationMs)
+        val z = zoom.coerceIn(Projection.MIN_ZOOM, Projection.MAX_ZOOM)
+        val target = if (selectedTrain != null || selectedStation != null) focusCamera(lon, lat, z) else MapCamera(lon, lat, z)
+        animateCamera(target, durationMs)
     }
 
     private fun animateCamera(target: MapCamera, durationMs: Long) {
@@ -401,7 +416,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         }
         if (bestTrain >= 0) {
             val t = f.trains[bestTrain] ?: return
-            selectTrain(t, f.days[bestTrain], null, fly = false)
+            selectTrain(t, f.days[bestTrain], null, fly = true)
             return
         }
         var bestStation = -1
@@ -426,7 +441,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                 bestStation = s.i
             }
         }
-        if (bestStation >= 0) selectStation(bestStation, fly = false)
+        if (bestStation >= 0) selectStation(bestStation, fly = true)
     }
 
     // ---------------- time ----------------

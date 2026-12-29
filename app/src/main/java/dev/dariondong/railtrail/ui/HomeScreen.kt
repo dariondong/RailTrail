@@ -1,5 +1,13 @@
 package dev.dariondong.railtrail.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -45,6 +53,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,9 +64,12 @@ import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.data.TrainSubscription
 import dev.dariondong.railtrail.data.Train
 import dev.dariondong.railtrail.util.cst
+import dev.dariondong.railtrail.util.dayStartMs
 import dev.dariondong.railtrail.util.dateOfDayNum
 import dev.dariondong.railtrail.util.fmtClock
 import dev.dariondong.railtrail.util.fmtDur
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -193,7 +205,33 @@ fun HomeTab(
     val homePlace = vm.homePlace
     val results = if (query.isNotBlank()) vm.searchAll(query) else emptyList()
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
     var picker by remember { mutableStateOf(false) }
+    val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(context, "通知权限未开启，实时通知不会显示", Toast.LENGTH_SHORT).show()
+        }
+        vm.refreshSubscriptionService()
+    }
+    val enableNotifications: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+    LaunchedEffect(notificationsEnabled) {
+        if (notificationsEnabled) vm.refreshSubscriptionService()
+    }
 
     val allRows = remember(m, homePlace, c.dayNum) {
         if (homePlace == null) emptyList()
@@ -212,7 +250,6 @@ fun HomeTab(
             .minByOrNull { it.eventTime() }
     } else null
     val heroRow = dwelling.firstOrNull() ?: nextArrival
-    val otherDwelling = dwelling.drop(1)
     val upcomingDepartures = allRows
         .filter { it.k != it.t.n - 1 && it.dep >= now && it.dep <= now + HOME_WINDOW_MS }
         .sortedBy { it.dep }
@@ -289,17 +326,48 @@ fun HomeTab(
             item(key = "subscriptions-title") {
                 SectionHeader(title = "我的订阅", trailing = "", ui = ui, onTrailing = {})
             }
+            if (!notificationsEnabled) {
+                item(key = "subscriptions-notification-banner") {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ui.active,
+                        border = BorderStroke(1.dp, ui.accent.copy(alpha = 0.22f)),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "实时通知未开启",
+                                color = ui.text,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "开启",
+                                color = ui.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { enableNotifications() }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
             items(activeSubscriptions, key = { "sub-${it.id}" }) { sub ->
+                val train = findSubscriptionTrain(m, sub)
                 SubscriptionCard(
                     ui = ui,
                     theme = theme,
                     sub = sub,
+                    train = train,
+                    model = m,
                     now = now,
                     modifier = Modifier.animateItem(),
                     onOpen = {
-                        val train = m.trains.getOrNull(sub.ti)?.takeIf { it.code == sub.code }
-                            ?: m.trainByCode[sub.code]?.firstOrNull { it.ti == sub.ti }
-                            ?: m.trainByCode[sub.code]?.firstOrNull()
                         if (train != null) {
                             vm.setTime(now)
                             vm.selectTrain(
@@ -333,61 +401,63 @@ fun HomeTab(
             }
         }
 
-        item(key = "hero") {
-            AnimatedContent(
-                targetState = homePlace,
-                transitionSpec = {
-                    fadeIn(tween(240, easing = FastOutSlowInEasing))
-                        .togetherWith(fadeOut(tween(160, easing = FastOutSlowInEasing)))
-                },
-                label = "home-hero-slot",
-            ) { place ->
-                if (place == null) {
-                    SetupStationCard(
-                        ui = ui,
-                        onPick = { picker = true },
-                        onPopular = { name ->
-                            if (m.cityStations[name] != null) vm.updateHomePlace(m.cityPlace(name))
-                        },
-                    )
-                } else {
-                    StationHeroSection(
-                        vm = vm,
-                        ui = ui,
-                        theme = theme,
-                        hero = heroRow,
-                        dwellingCount = dwelling.size,
-                        now = now,
-                        today = c.dayNum,
-                        onOpenDwelling = { r ->
-                            vm.setTime(now)
-                            vm.selectTrain(r.t, r.day, fly = false)
-                            val st = m.stations[r.station]
-                            if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
-                            onOpenMap()
-                        },
-                        onOpenArrival = { r ->
-                            vm.setTime(r.eventTime() - 60000L)
-                            vm.selectTrain(r.t, r.day, fly = false)
-                            val st = m.stations[r.station]
-                            if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
-                            onOpenMap()
-                        },
-                    )
+        if (homePlace == null || dwelling.isEmpty()) {
+            item(key = "hero") {
+                AnimatedContent(
+                    targetState = homePlace,
+                    transitionSpec = {
+                        fadeIn(tween(240, easing = FastOutSlowInEasing))
+                            .togetherWith(fadeOut(tween(160, easing = FastOutSlowInEasing)))
+                    },
+                    label = "home-hero-slot",
+                ) { place ->
+                    if (place == null) {
+                        SetupStationCard(
+                            ui = ui,
+                            onPick = { picker = true },
+                            onPopular = { name ->
+                                if (m.cityStations[name] != null) vm.updateHomePlace(m.cityPlace(name))
+                            },
+                        )
+                    } else {
+                        StationHeroSection(
+                            vm = vm,
+                            ui = ui,
+                            theme = theme,
+                            hero = heroRow,
+                            dwellingCount = 0,
+                            now = now,
+                            today = c.dayNum,
+                            onOpenDwelling = { r ->
+                                vm.setTime(now)
+                                vm.selectTrain(r.t, r.day, fly = false)
+                                val st = m.stations[r.station]
+                                if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
+                                onOpenMap()
+                            },
+                            onOpenArrival = { r ->
+                                vm.setTime(r.eventTime() - 60000L)
+                                vm.selectTrain(r.t, r.day, fly = false)
+                                val st = m.stations[r.station]
+                                if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
+                                onOpenMap()
+                            },
+                        )
+                    }
                 }
             }
         }
 
-        if (otherDwelling.isNotEmpty()) {
-            item(key = "other-title") {
+        if (dwelling.isNotEmpty()) {
+            item(key = "dwell-title") {
                 SectionHeader(
-                    title = "其他停靠",
-                    trailing = "${otherDwelling.size} 列",
+                    title = "当前停靠",
+                    trailing = "${dwelling.size} 列",
                     ui = ui,
                     onTrailing = {},
                 )
             }
-            items(otherDwelling, key = { "stop-${it.t.code}-${it.day}-${it.k}-${it.station}" }) { r ->
+            items(dwelling, key = { "stop-${it.t.code}-${it.day}-${it.k}-${it.station}" }) { r ->
                 UpcomingTrainRow(
                     vm = vm,
                     ui = ui,
@@ -397,7 +467,7 @@ fun HomeTab(
                     today = c.dayNum,
                     modifier = Modifier.animateItem(),
                 ) {
-                    vm.setTime(r.dep - 60000L)
+                    vm.setTime(now)
                     vm.selectTrain(r.t, r.day, fly = false)
                     val st = m.stations[r.station]
                     if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
@@ -533,6 +603,8 @@ private fun SubscriptionCard(
     ui: UiColors,
     theme: RpTheme,
     sub: TrainSubscription,
+    train: Train?,
+    model: Model,
     now: Long,
     modifier: Modifier = Modifier,
     onOpen: () -> Unit,
@@ -542,11 +614,20 @@ private fun SubscriptionCard(
     val active = now >= sub.startMs && now < sub.endMs
     val startC = cst(sub.startMs)
     val endC = cst(sub.endMs)
-    val sameDate = startC.dayNum == endC.dayNum
-    val startText = "${dateOfDayNum(startC.dayNum).substring(5).replace('-', '/')} ${fmtClock(startC.minutes)}"
-    val endText = (if (sameDate) fmtClock(endC.minutes) else "${dateOfDayNum(endC.dayNum).substring(5).replace('-', '/')} ${fmtClock(endC.minutes)}")
-    val title = if (sub.isFull) "${sub.origin} → ${sub.destination}" else "${sub.startStation} → ${sub.endStation}"
+    val title = "${sub.origin} → ${sub.destination}"
     val cls = TRAIN_CLASS_NAMES[sub.cls] ?: "旅客列车"
+    val dateText = dateOfDayNum(startC.dayNum).substring(5).replace('-', '/')
+    val endDayMark = if (endC.dayNum > startC.dayNum) "+${endC.dayNum - startC.dayNum}" else ""
+    val phaseLabel = when {
+        now < sub.startMs -> "已订阅"
+        now < sub.endMs -> "正在乘坐"
+        else -> "已到达"
+    }
+    val statusLine = when {
+        now < sub.startMs -> "待发车"
+        now < sub.endMs -> subscriptionStatusLine(model, sub, train, now)
+        else -> "已到达"
+    }
     val remaining = when {
         now < sub.startMs -> sub.startMs - now
         now < sub.endMs -> sub.endMs - now
@@ -569,6 +650,20 @@ private fun SubscriptionCard(
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(phaseLabel, color = if (active) ui.ok else ui.muted, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "取消",
+                    color = ui.muted,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onRemove() }
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 TrainBadge(sub.code, sub.cls, theme, ui, big = true, width = 64.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -582,87 +677,114 @@ private fun SubscriptionCard(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "$cls · ${if (sub.isFull) "全程" else "区段"} · $startText → $endText",
+                        "$cls · ${if (sub.isFull) "全程" else "区段"} · $dateText",
                         color = ui.muted,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    "取消",
-                    color = ui.muted,
-                    fontSize = 11.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onRemove() }
-                        .padding(horizontal = 4.dp, vertical = 3.dp),
-                )
             }
             Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.weight(1f)) {
-                    Text(
-                        remainingTitle,
-                        color = accent,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    if (countdownCaption.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ui.input)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column {
                         Text(
-                            countdownCaption,
-                            color = ui.muted,
-                            fontSize = 13.sp,
+                            fmtClock(startC.minutes),
+                            color = ui.text,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            modifier = Modifier.padding(bottom = 5.dp),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            sub.startStation,
+                            color = ui.muted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            fmtClock(endC.minutes) + endDayMark,
+                            color = ui.text,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            sub.endStation,
+                            color = ui.muted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Column(horizontalAlignment = Alignment.End) {
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(ui.background.copy(alpha = 0.7f))
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(accent)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        statusLine,
+                        color = ui.muted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         "${(progress * 100).toInt()}%",
                         color = ui.accent,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                    Text(
-                        "行程进度",
-                        color = ui.muted,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(ui.input)
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(progress)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(accent)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    if (sub.isFull) "全程" else "区段",
-                    color = ui.accent,
-                    fontSize = 11.sp,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(ui.active)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    remainingTitle,
+                    color = accent,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
                 )
+                Spacer(Modifier.width(6.dp))
+                if (countdownCaption.isNotEmpty()) {
+                    Text(
+                        countdownCaption,
+                        color = ui.muted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 Text(
                     "查看车次 ›",
@@ -670,9 +792,28 @@ private fun SubscriptionCard(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
+                    modifier = Modifier.padding(bottom = 3.dp),
                 )
             }
         }
+    }
+}
+
+private fun findSubscriptionTrain(m: Model, sub: TrainSubscription): Train? =
+    m.trains.getOrNull(sub.ti)?.takeIf { it.code == sub.code }
+        ?: m.trainByCode[sub.code]?.firstOrNull { it.ti == sub.ti }
+        ?: m.trainByCode[sub.code]?.firstOrNull()
+
+private fun subscriptionStatusLine(m: Model, sub: TrainSubscription, train: Train?, now: Long): String {
+    if (train == null) return "运行中"
+    val rel = (now - dayStartMs(sub.day)) / 60000.0
+    var i = 0
+    while (i < train.n - 1 && train.arr[i + 1] <= rel) i++
+    if (i >= train.n - 1) return "已达终点"
+    return if (rel <= train.dep[i]) {
+        "停靠 ${m.stations[train.st[i]].name}"
+    } else {
+        "运行中 · 下一站 ${m.stations[train.st[i + 1]].name}"
     }
 }
 
@@ -1009,7 +1150,15 @@ private fun UpcomingTrainRow(
                     InfoChip(t.stopSummary(), ui)
                     Spacer(Modifier.weight(1f))
                     if (row.isDwelling(now)) {
-                        StatusChip("停靠中", ui)
+                        Text("距发车", color = ui.muted, fontSize = 10.sp, maxLines = 1)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            countdownClock(row.dep - now),
+                            color = ui.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
