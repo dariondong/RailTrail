@@ -139,6 +139,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var frameVersion by mutableStateOf(0)
     private var dirty = true
     private var flyJob: Job? = null
+    private var pendingFitRoute: Train? = null
 
     init {
         viewModelScope.launch {
@@ -254,6 +255,11 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         viewportW = w
         viewportH = h
         tryInitialFit()
+        val pending = pendingFitRoute
+        if (pending != null && w > 0 && h > 0) {
+            pendingFitRoute = null
+            fitRoute(pending)
+        }
     }
 
     private fun tryInitialFit() {
@@ -467,6 +473,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun clearSelection() {
+        pendingFitRoute = null
         selectedTrain = null
         selectedStation = null
         follow = false
@@ -499,16 +506,24 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         }
         routeCum = cum
         routeVersion++
+        pendingFitRoute = null
         if (fly && t.drawable) {
             val rel = (currentT - dayStartMs(d)) / 60000.0
             val st = m.state(t, rel)
-            if (st != null) flyTo(st.lon, st.lat, max(camera.zoom, 7.0)) else fitRoute(t)
+            if (st != null) {
+                flyTo(st.lon, st.lat, max(camera.zoom, 7.0))
+            } else if (viewportW > 0 && viewportH > 0) {
+                fitRoute(t)
+            } else {
+                pendingFitRoute = t
+            }
         }
         dirty = true
     }
 
     fun selectStation(i: Int, fly: Boolean = true) {
         val m = model ?: return
+        pendingFitRoute = null
         val s = m.stations[i]
         selectedStation = i
         selectedTrain = null
@@ -709,7 +724,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
             toast("出发地和目的地不能相同")
             return
         }
-        od = cur.copy(loading = true, direct = null, xfer = null, xferShown = false, transferring = false)
+        od = cur.copy(day = day, loading = true, direct = null, xfer = null, xferShown = false, transferring = false)
         viewModelScope.launch {
             val (direct, xfer) = withContext(Dispatchers.Default) {
                 val d = m.queryDirect(from.set, to.set, day)
@@ -728,12 +743,12 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         val cur = od
         val from = cur.from ?: return
         val to = cur.to ?: return
-        val day = cur.day ?: return
+        val day = cur.day ?: cst(currentT).dayNum
         if (cur.xfer != null) {
-            od = cur.copy(xferShown = true)
+            od = cur.copy(day = day, xferShown = true)
             return
         }
-        od = cur.copy(transferring = true, xferShown = true)
+        od = cur.copy(day = day, transferring = true, xferShown = true)
         viewModelScope.launch {
             val x = withContext(Dispatchers.Default) { m.transferOptions(from.set, to.set, day) }
             val now = od

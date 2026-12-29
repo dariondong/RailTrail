@@ -46,6 +46,7 @@ import dev.dariondong.railwaypanorama.util.dateOfDayNum
 import dev.dariondong.railwaypanorama.util.fmtClock
 import dev.dariondong.railwaypanorama.util.fmtDur
 import kotlinx.coroutines.delay
+import kotlin.math.max
 import java.text.NumberFormat
 
 private const val HOME_WINDOW_MS = 24 * 60 * 60 * 1000L
@@ -240,7 +241,9 @@ fun HomeTab(
                     today = c.dayNum,
                     onOpen = { r ->
                         vm.setTime(r.dep - 60000L)
-                        vm.selectTrain(r.t, r.day)
+                        vm.selectTrain(r.t, r.day, fly = false)
+                        val st = m.stations[r.station]
+                        if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
                         onOpenMap()
                     },
                 )
@@ -265,6 +268,7 @@ fun HomeTab(
                     shape = RoundedCornerShape(14.dp),
                     color = ui.cardSolid,
                     border = BorderStroke(1.dp, ui.border),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = when {
@@ -290,7 +294,9 @@ fun HomeTab(
                     today = c.dayNum,
                 ) {
                     vm.setTime(r.dep - 60000L)
-                    vm.selectTrain(r.t, r.day)
+                    vm.selectTrain(r.t, r.day, fly = false)
+                    val st = m.stations[r.station]
+                    if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
                     onOpenMap()
                 }
             }
