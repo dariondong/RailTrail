@@ -950,10 +950,23 @@ private fun JourneySubscriptionCard(
     val active = now >= journey.startMs && now < journey.endMs
     val activeLeg = journey.legs.firstOrNull { now >= it.startMs && now < it.endMs }
     val nextLeg = journey.legs.firstOrNull { now < it.startMs }
+    val firstLeg = journey.legs.firstOrNull()
+    val secondLeg = journey.legs.getOrNull(1) ?: firstLeg
+    val currentLegIndex = when {
+        now < journey.startMs -> 0
+        now >= journey.endMs -> journey.legs.size
+        firstLeg != null && now < firstLeg.endMs -> 0
+        now < (secondLeg?.startMs ?: journey.endMs) -> -1
+        else -> journey.legs.lastIndex
+    }
+    val transferActive = firstLeg != null &&
+        now >= firstLeg.endMs && now < (secondLeg?.startMs ?: journey.endMs)
     val phaseLabel = when {
-        now < journey.startMs -> "已订阅"
-        now < journey.endMs -> "正在中转"
-        else -> "已到达"
+        now < journey.startMs -> "第一程 ${firstLeg?.code ?: ""} 待发车"
+        now >= journey.endMs -> "已到达 ${journey.endStation}"
+        firstLeg != null && now < firstLeg.endMs -> "第一程 ${firstLeg.code} 运行中"
+        now < (secondLeg?.startMs ?: journey.endMs) -> "换乘中 · ${journey.transferStation}"
+        else -> "第二程 ${secondLeg?.code ?: ""} 运行中"
     }
     val statusLine = when {
         now < journey.startMs -> "待发车"
@@ -1036,14 +1049,28 @@ private fun JourneySubscriptionCard(
                 journey.legs.forEachIndexed { index, leg ->
                     if (index > 0) {
                         Text(
-                            "换乘 ${journey.transferStation} · 停留 ${fmtDur(wait)}",
-                            color = ui.accent2,
+                            (if (transferActive) "换乘中 · " else "换乘 ") + "${journey.transferStation} · 停留 ${fmtDur(wait)}",
+                            color = if (transferActive) ui.accent else ui.accent2,
                             fontSize = 10.sp,
+                            fontWeight = if (transferActive) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier.padding(start = 36.dp, top = 3.dp, bottom = 3.dp),
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (index == 0) "第一程" else "第二程", color = ui.muted, fontSize = 10.sp, modifier = Modifier.width(38.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (index == currentLegIndex) ui.active.copy(alpha = 0.55f) else Color.Transparent)
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (index == 0) "第一程" else "第二程",
+                            color = if (index == currentLegIndex) ui.accent else ui.muted,
+                            fontSize = 10.sp,
+                            fontWeight = if (index == currentLegIndex) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.width(38.dp),
+                        )
                         Text(leg.code, color = ui.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(46.dp))
                         Column(Modifier.weight(1f)) {
                             Text(

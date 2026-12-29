@@ -1313,6 +1313,22 @@ private fun OdTransferRow(
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
+        val liveStage = when {
+            now < o.dep -> null
+            now < o.a.arr -> "当前：第一程 ${o.a.code} 运行中"
+            now < o.b.dep -> "当前：换乘中 · $xName · 等待 ${fmtDur(o.wait)}"
+            now < o.b.arr -> "当前：第二程 ${o.b.code} 运行中"
+            else -> null
+        }
+        if (liveStage != null) {
+            Text(
+                liveStage,
+                color = ui.ok,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            )
+        }
         TransferLegRow(o.a, o.x, o.y, baseDay, now, theme, ui, model, "第一程", onClick)
         val arrive = hmOf(o.a.arr) + plusDay(o.a.arr, d0)
         val depart = hmOf(o.b.dep) + plusDay(o.b.dep, d0)
