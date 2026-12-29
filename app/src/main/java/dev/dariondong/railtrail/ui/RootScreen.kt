@@ -242,6 +242,7 @@ fun RootScreen(vm: RailwayViewModel) {
                                 vm.hideOdOverlay()
                                 tab = AppTab.MAP
                             },
+                            onOpenProfile = { tab = AppTab.ME },
                             modifier = Modifier.fillMaxSize(),
                         )
                         AppTab.MAP -> MapTab(

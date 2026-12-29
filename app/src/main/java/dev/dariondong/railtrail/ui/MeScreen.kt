@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -28,6 +29,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.sp
 import dev.dariondong.railtrail.data.Place
 import dev.dariondong.railtrail.util.cst
@@ -61,6 +65,7 @@ fun MeTab(
         }.getOrNull() ?: "1.0.0"
     }
     var picker by remember { mutableStateOf(false) }
+    var profileOpen by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
     val generated = remember(meta.generatedAt) {
         runCatching {
@@ -82,6 +87,26 @@ fun MeTab(
                 Column(Modifier.weight(1f)) {
                     Text("RailTrail", color = ui.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("离线铁路时刻与列车运行地图 · v$version", color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+
+        item(key = "profile-title") {
+            MeSectionTitle("个人资料", ui)
+        }
+        item(key = "profile") {
+            MeCard(ui) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { profileOpen = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    UserAvatar(vm, 52.dp, ui)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(vm.profileName, color = ui.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("点击修改名称和头像", color = ui.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Text("编辑 ›", color = ui.accent, fontSize = 12.sp)
                 }
             }
         }
@@ -259,6 +284,58 @@ fun MeTab(
             },
         )
     }
+
+    if (profileOpen) {
+        ProfileDialog(vm, ui, onDismiss = { profileOpen = false })
+    }
+}
+
+@Composable
+private fun ProfileDialog(vm: RailwayViewModel, ui: UiColors, onDismiss: () -> Unit) {
+    var name by remember(vm.profileName) { mutableStateOf(vm.profileName) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.setProfileAvatar(uri)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("个人资料", color = ui.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        containerColor = ui.cardSolid,
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    UserAvatar(vm, 64.dp, ui)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        TextButton(onClick = { avatarPicker.launch("image/*") }) {
+                            Text("从相册选择头像", color = ui.accent)
+                        }
+                        if (vm.profileAvatar != null) {
+                            TextButton(onClick = { vm.clearProfileAvatar() }) {
+                                Text("恢复默认头像", color = ui.muted)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(24) },
+                    label = { Text("用户名") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                vm.setProfileName(name)
+                onDismiss()
+            }) { Text("保存", color = ui.accent) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消", color = ui.muted) }
+        },
+    )
 }
 
 @Composable

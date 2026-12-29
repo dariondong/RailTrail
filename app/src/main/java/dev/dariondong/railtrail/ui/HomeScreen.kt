@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -202,6 +203,7 @@ fun HomeTab(
     onSearchOpenChange: (Boolean) -> Unit,
     onPickSearch: (SearchItem) -> Unit,
     onOpenMap: () -> Unit,
+    onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val m = vm.model ?: return
@@ -293,6 +295,25 @@ fun HomeTab(
                 Column(Modifier.weight(1f)) {
                     Text(greetingOf(now), color = ui.muted, fontSize = 12.sp)
                     Text("RailTrail", color = ui.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onOpenProfile() }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    UserAvatar(vm, 34.dp, ui)
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        vm.profileName,
+                        color = ui.text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 76.dp),
+                    )
                 }
             }
         }

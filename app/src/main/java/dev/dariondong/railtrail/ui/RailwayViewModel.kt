@@ -1,6 +1,8 @@
 package dev.dariondong.railtrail.ui
 
 import android.app.Application
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -9,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.dariondong.railtrail.data.Basemap
@@ -20,6 +24,7 @@ import dev.dariondong.railtrail.data.JourneySubscription
 import dev.dariondong.railtrail.data.Leg
 import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.data.Place
+import dev.dariondong.railtrail.data.ProfileStore
 import dev.dariondong.railtrail.data.Train
 import dev.dariondong.railtrail.data.TrainState
 import dev.dariondong.railtrail.data.TrainSubscription
@@ -150,6 +155,8 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var dataUpdating by mutableStateOf(false)
     var dataUpdateMessage by mutableStateOf("")
     var trainPanelExpanded by mutableStateOf(false)
+    var profileName by mutableStateOf("乘客")
+    var profileAvatar by mutableStateOf<ImageBitmap?>(null)
 
     val frame = FrameData()
     var frameVersion by mutableStateOf(0)
@@ -158,6 +165,9 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     private var pendingFitRoute: Train? = null
 
     init {
+        val profileApp = getApplication<Application>()
+        profileName = ProfileStore.loadName(profileApp)
+        profileAvatar = decodeAvatar(ProfileStore.avatarFile(profileApp))
         subscriptions = SubscriptionStore.pruneExpired(getApplication<Application>(), System.currentTimeMillis())
         journeys = JourneyStore.pruneExpired(getApplication<Application>(), System.currentTimeMillis())
         viewModelScope.launch {
@@ -335,6 +345,37 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                 dataUpdating = false
             }
         }
+    }
+
+    private fun decodeAvatar(file: File): ImageBitmap? {
+        if (!file.isFile) return null
+        return runCatching {
+            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeFile(file.absolutePath, options)?.asImageBitmap()
+        }.getOrNull()
+    }
+
+    fun setProfileName(name: String) {
+        val clean = name.trim().ifEmpty { ProfileStore.DEFAULT_NAME }.take(24)
+        profileName = clean
+        ProfileStore.saveName(getApplication(), clean)
+    }
+
+    fun setProfileAvatar(uri: Uri) {
+        val app = getApplication<Application>()
+        if (ProfileStore.saveAvatar(app, uri)) {
+            profileAvatar = decodeAvatar(ProfileStore.avatarFile(app))
+            toast(if (profileAvatar != null) "头像已更新" else "图片无法读取")
+        } else {
+            toast("头像更新失败")
+        }
+    }
+
+    fun clearProfileAvatar() {
+        val app = getApplication<Application>()
+        ProfileStore.clearAvatar(app)
+        profileAvatar = null
+        toast("已恢复默认头像")
     }
 
     private fun applyUpdatedData(result: DataUpdater.UpdateResult): Int {

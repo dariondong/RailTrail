@@ -220,7 +220,7 @@ class SubscriptionService : Service() {
             .setContentTitle(title)
             .setContentText(text)
             .setSubText(if (full) "全程" else "区段")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$startClock ${sub.startStation} → $endClock ${sub.endStation}\n$text"))
+            .setStyle(NotificationCompat.ProgressStyle().setProgress((progress / 10).coerceIn(0, 100)).setStyledByProgress(true))
             .setProgress(1000, progress, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -275,9 +275,9 @@ class SubscriptionService : Service() {
             .setContentText(text)
             .setSubText("中转")
             .setStyle(
-                NotificationCompat.BigTextStyle().bigText(
-                    "$startClock ${j.startStation} → $endClock ${j.endStation}\n$legsText\n$text"
-                )
+                NotificationCompat.ProgressStyle()
+                    .setProgress((progress / 10).coerceIn(0, 100))
+                    .setStyledByProgress(true)
             )
             .setProgress(1000, progress, false)
             .setOngoing(true)

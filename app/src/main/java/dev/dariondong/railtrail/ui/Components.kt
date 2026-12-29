@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -209,6 +212,31 @@ fun MutedText(text: String, ui: UiColors, size: Int = 12, modifier: Modifier = M
 @Composable
 fun TimeText(minutes: Int, ui: UiColors, color: Color = ui.text, size: Int = 12) {
     Text(fmtClock(minutes.toDouble()), color = color, fontSize = size.sp, maxLines = 1)
+}
+
+@Composable
+fun UserAvatar(vm: RailwayViewModel, size: Dp, ui: UiColors) {
+    val avatar = vm.profileAvatar
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape).background(ui.accent.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (avatar != null) {
+            Image(
+                bitmap = avatar,
+                contentDescription = vm.profileName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                vm.profileName.take(1).ifBlank { "乘" },
+                color = ui.accent,
+                fontSize = (size.value * 0.42f).sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
 }
 
 @Composable
