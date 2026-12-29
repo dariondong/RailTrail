@@ -372,7 +372,10 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
             }
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = if (vm.trainPanelExpanded) 10000.dp else 0.dp),
             ) {
                 items(t.n) { k ->
                     val s = m.stations[t.st[k]]
