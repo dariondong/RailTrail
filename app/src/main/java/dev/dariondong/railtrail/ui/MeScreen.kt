@@ -162,6 +162,37 @@ fun MeTab(
                     MeDivider(ui)
                     MeInfoRow("路网数据", meta.osmBase.take(10), ui)
                 }
+                MeDivider(ui)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !vm.dataUpdating) { vm.checkForDataUpdate() }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (vm.dataUpdating) "正在更新数据" else "检查并更新数据",
+                            color = if (vm.dataUpdating) ui.muted else ui.text,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            vm.dataUpdateMessage.ifBlank { "联网获取最新车次时刻与经停信息" },
+                            color = if (vm.dataUpdateMessage.startsWith("更新失败")) ui.danger else ui.muted,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (vm.dataUpdating) "更新中…" else "更新 ›",
+                        color = if (vm.dataUpdating) ui.muted else ui.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
 
@@ -180,7 +211,7 @@ fun MeTab(
 
         item(key = "footer") {
             Text(
-                "本应用完全离线运行，不申请任何权限，不联网、不收集位置或使用记录。列车位置按图定时刻表推算，不是实时 GPS；晚点、停运和临时调整不会反映。",
+                "默认离线运行；仅在你点击“检查并更新数据”时联网下载最新时刻表，订阅进度通知需要通知权限。不收集位置或使用记录。列车位置按图定时刻表推算，不是实时 GPS；晚点、停运和临时调整不会反映。",
                 color = ui.faint,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
@@ -211,12 +242,12 @@ fun MeTab(
             text = {
                 Column {
                     Text(
-                        "路网、车站、车次时刻与底图数据都内置在 APK 中，应用不申请网络、定位、存储或通知权限。",
+                        "路网、车站、车次时刻与底图数据默认内置在 APK 中；只有你在“我的 → 检查并更新数据”主动点击时，应用才会联网下载公开的最新时刻表。通知权限只用于显示订阅车次的进度通知。",
                         color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "主题、车次号显示、线路着色与常用车站只保存在本机 SharedPreferences 中。应用没有统计 SDK，也不会把任何搜索、选择或使用记录发送出去。",
+                        "主题、车次号显示、线路着色、常用车站与订阅只保存在本机；应用没有统计 SDK，也不会把搜索、选择或使用记录发送出去。下载数据时不会携带个人设备或使用信息。",
                         color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
                     )
                     Spacer(Modifier.height(8.dp))

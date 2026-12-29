@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import dev.dariondong.railtrail.data.Basemap
 import dev.dariondong.railtrail.data.BasemapLoader
 import dev.dariondong.railtrail.data.DataLoader
+import dev.dariondong.railtrail.data.DataUpdater
 import dev.dariondong.railtrail.data.Leg
 import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.data.Place
@@ -33,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.log2
@@ -139,6 +141,8 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var routeCum: DoubleArray = DoubleArray(0)
     var routeVersion by mutableStateOf(0)
     var subscriptions by mutableStateOf<List<TrainSubscription>>(emptyList())
+    var dataUpdating by mutableStateOf(false)
+    var dataUpdateMessage by mutableStateOf("")
 
     val frame = FrameData()
     var frameVersion by mutableStateOf(0)
@@ -151,7 +155,11 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 val app = getApplication<Application>()
-                val open: (String) -> java.io.InputStream = { name -> app.assets.open("data/$name") }
+                val storedData = File(app.filesDir, "data")
+                val open: (String) -> java.io.InputStream = { name ->
+                    val f = File(storedData, name)
+                    if (f.isFile) f.inputStream() else app.assets.open("data/$name")
+                }
                 val m = withContext(Dispatchers.IO) {
                     DataLoader.loadModel(open) { label ->
                         mainHandler.post { loadingText = label }
@@ -252,6 +260,98 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
 
     fun subscriptionFor(t: Train, day: Int): TrainSubscription? =
         subscriptions.firstOrNull { it.ti == t.ti && it.day == day }
+
+    /**
+     * Fetch the latest public timetable snapshot. This is the only operation
+     * that uses the network; it never runs automatically.
+     */
+    fun checkForDataUpdate() {
+        if (dataUpdating || loading) return
+        val app = getApplication<Application>()
+        val current = model
+        if (current == null) {
+            toast("数据尚未加载")
+            return
+        }
+        dataUpdating = true
+        dataUpdateMessage = "正在检查最新数据…"
+        viewModelScope.launch {
+            try {
+                val remote = withContext(Dispatchers.IO) { DataUpdater.fetchMeta() }
+                val newerByDate = (remote.dates.lastOrNull() ?: "") > (current.meta.dates.lastOrNull() ?: "")
+                if (!newerByDate && !DataUpdater.isNewer(remote.generatedAt, current.meta.generatedAt)) {
+                    dataUpdateMessage = "已是最新数据（${current.meta.generatedAt.take(10)}）"
+                    toast("已是最新数据")
+                    return@launch
+                }
+                dataUpdateMessage = "发现新数据，准备下载…"
+                val result = withContext(Dispatchers.IO) {
+                    DataUpdater.downloadAndInstall(app) { message ->
+                        mainHandler.post { dataUpdateMessage = message }
+                    }
+                }
+                val dropped = applyUpdatedData(result)
+                dataUpdateMessage = "数据已更新至 ${result.generatedAt.take(10)}"
+                if (dropped > 0) {
+                    toast("数据已更新，$dropped 个订阅因车次调整失效")
+                } else {
+                    toast("数据已更新")
+                }
+            } catch (e: Exception) {
+                dataUpdateMessage = "更新失败：${e.message ?: e.javaClass.simpleName}"
+                toast(dataUpdateMessage)
+            } finally {
+                dataUpdating = false
+            }
+        }
+    }
+
+    private fun applyUpdatedData(result: DataUpdater.UpdateResult): Int {
+        val app = getApplication<Application>()
+        val oldSubs = subscriptions
+        val remapped = remapSubscriptions(result.model, oldSubs)
+        val now = System.currentTimeMillis()
+        clearSelection()
+        selectedStation = null
+        selectedLeg = null
+        selectedDay = 0
+        od = OdState()
+        model = result.model
+        basemap = result.basemap
+        homePlace = resolveHomePlace(result.model)
+        subscriptions = remapped
+        SubscriptionStore.save(app, remapped)
+        subscriptions = SubscriptionStore.pruneExpired(app, now)
+        SubscriptionNotifier.refresh(app)
+        frame.n = 0
+        frameVersion++
+        dirty = true
+        return oldSubs.size - subscriptions.size
+    }
+
+    private fun remapSubscriptions(m: Model, old: List<TrainSubscription>): List<TrainSubscription> {
+        if (old.isEmpty()) return emptyList()
+        return old.mapNotNull { s ->
+            val t = m.trainByCode[s.code]?.firstOrNull { it.ti == s.ti }
+                ?: m.trainByCode[s.code]?.firstOrNull()
+                ?: return@mapNotNull null
+            val sk = t.st.indices.firstOrNull { m.stations[t.st[it]].name == s.startStation } ?: return@mapNotNull null
+            val ek = t.st.indices.firstOrNull { it > sk && m.stations[t.st[it]].name == s.endStation } ?: return@mapNotNull null
+            val base = dayStartMs(s.day)
+            s.copy(
+                id = "${t.ti}-${s.day}",
+                ti = t.ti,
+                cls = t.cls,
+                startK = sk,
+                endK = ek,
+                totalStops = t.n,
+                origin = m.stations[t.st[0]].name,
+                destination = m.stations[t.st[t.n - 1]].name,
+                startMs = base + t.dep[sk] * 60000L,
+                endMs = base + t.arr[ek] * 60000L,
+            )
+        }
+    }
 
     private fun compute(ms: Long) {
         val m = model ?: return
