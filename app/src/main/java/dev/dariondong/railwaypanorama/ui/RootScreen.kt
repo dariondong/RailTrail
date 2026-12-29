@@ -789,7 +789,7 @@ private fun SpeedRow(vm: RailwayViewModel, ui: UiColors, compact: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (s in SPEEDS) {
-            SpeedChip(speedLabel(s), vm.speed == s, ui) { vm.setSpeed(s) }
+            SpeedChip(speedLabel(s), vm.speed == s, ui) { vm.changeSpeed(s) }
         }
         if (extra) SpeedChip("${vm.speed}×", true, ui) { }
     }

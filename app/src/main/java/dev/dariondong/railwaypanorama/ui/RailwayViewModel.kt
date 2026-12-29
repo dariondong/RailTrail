@@ -390,7 +390,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         dirty = true
     }
 
-    fun setSpeed(s: Int) {
+    fun changeSpeed(s: Int) {
         speed = s
         if (s != 1) live = false
         playing = true
@@ -507,9 +507,9 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         dirty = true
     }
 
-    fun setPlaybackSpeed(s: Int) {
+    fun changePlaybackSpeed(s: Int) {
         playbackSpeed = s
-        if (playbackOf != null) setSpeed(s)
+        if (playbackOf != null) changeSpeed(s)
     }
 
     fun stopFollowAndFit(t: Train) {

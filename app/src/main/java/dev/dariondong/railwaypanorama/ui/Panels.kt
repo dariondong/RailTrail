@@ -219,7 +219,7 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                             Box(
                                 Modifier
                                     .background(if (vm.playbackSpeed == s) ui.active else Color.Transparent)
-                                    .clickable { vm.setPlaybackSpeed(s) }
+                                    .clickable { vm.changePlaybackSpeed(s) }
                                     .padding(horizontal = 7.dp, vertical = 5.dp)
                             ) {
                                 Text("${s}×", color = if (vm.playbackSpeed == s) ui.accent else ui.muted, fontSize = 11.sp)
