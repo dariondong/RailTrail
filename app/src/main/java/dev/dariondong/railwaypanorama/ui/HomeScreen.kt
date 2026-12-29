@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dariondong.railwaypanorama.data.BoardRow
 import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.data.SearchItem
 import dev.dariondong.railwaypanorama.data.Train
 import dev.dariondong.railwaypanorama.util.WEEKDAYS
 import dev.dariondong.railwaypanorama.util.cst
