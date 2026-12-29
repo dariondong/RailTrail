@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dariondong.railtrail.data.BoardRow
 import dev.dariondong.railtrail.data.JourneySubscription
+import dev.dariondong.railtrail.data.journeyPosition
 import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.data.TrainSubscription
 import dev.dariondong.railtrail.data.Train
@@ -419,6 +420,7 @@ fun HomeTab(
             items(activeJourneys, key = { "journey-${it.id}" }) { j ->
                 JourneySubscriptionCard(
                     ui = ui,
+                    model = m,
                     journey = j,
                     now = now,
                     modifier = Modifier.animateItem(),
@@ -940,6 +942,7 @@ private fun currentJourneyLeg(j: JourneySubscription, now: Long): TrainSubscript
 @Composable
 private fun JourneySubscriptionCard(
     ui: UiColors,
+    model: Model,
     journey: JourneySubscription,
     now: Long,
     modifier: Modifier = Modifier,
@@ -968,7 +971,11 @@ private fun JourneySubscriptionCard(
         now < (secondLeg?.startMs ?: journey.endMs) -> "换乘中 · ${journey.transferStation}"
         else -> "第二程 ${secondLeg?.code ?: ""} 运行中"
     }
-    val statusLine = when {
+    val positionLine = journeyPosition(model, journey, now)?.let { p ->
+        if (now >= journey.endMs) "当前：${p.current} · 已到达"
+        else "当前：${p.current}" + (p.next?.let { " · 下一站：$it" } ?: "")
+    }
+    val statusLine = positionLine ?: when {
         now < journey.startMs -> "待发车"
         now >= journey.endMs -> "已到达 ${journey.endStation}"
         activeLeg != null -> "${activeLeg.code} 运行中 · ${activeLeg.startStation} → ${activeLeg.endStation}"

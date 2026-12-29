@@ -16,6 +16,10 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.dariondong.railtrail.data.JourneyStore
 import dev.dariondong.railtrail.data.JourneySubscription
+import dev.dariondong.railtrail.data.ModelRepo
+import dev.dariondong.railtrail.data.journeyPosition
+import dev.dariondong.railtrail.data.stationPosition
+import dev.dariondong.railtrail.data.subscriptionPosition
 import dev.dariondong.railtrail.data.SubscriptionStore
 import dev.dariondong.railtrail.data.TrainSubscription
 import dev.dariondong.railtrail.util.cst
@@ -220,12 +224,16 @@ class SubscriptionService : Service() {
         )
         val percent = (progress / 10).coerceIn(0, 100)
         val route = if (full) "${sub.origin} → ${sub.destination}" else "${sub.startStation} → ${sub.endStation}"
+        val position = ModelRepo.current?.let { subscriptionPosition(it, sub, now) }
+        val content = position?.let { pos ->
+            "当前：${pos.current}" + (pos.next?.let { " · 下一站：$it" } ?: "") + " · $text"
+        } ?: "$route · $text"
         val targetMs = if (now < sub.startMs) sub.startMs else sub.endMs
         val countdown = now < sub.endMs
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
-            .setContentText("$route · $text")
+            .setContentText(content)
             .setProgress(100, percent, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -256,7 +264,7 @@ class SubscriptionService : Service() {
         } else {
             b.setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText("$route · $text"),
+                    .bigText(content),
             )
         }
         return b.build()
@@ -298,7 +306,10 @@ class SubscriptionService : Service() {
         val percent = (progress / 10).coerceIn(0, 100)
         val targetMs = if (now < j.startMs) j.startMs else j.endMs
         val countdown = now < j.endMs
-        val content = "${j.startStation} → ${j.endStation} · $text"
+        val position = ModelRepo.current?.let { journeyPosition(it, j, now) }
+        val content = position?.let { pos ->
+            "当前：${pos.current}" + (pos.next?.let { " · 下一站：$it" } ?: "") + " · $text"
+        } ?: "${j.startStation} → ${j.endStation} · $text"
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)

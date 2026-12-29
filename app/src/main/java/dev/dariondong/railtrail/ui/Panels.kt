@@ -75,7 +75,9 @@ import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.data.Place
 import dev.dariondong.railtrail.data.SubscriptionStore
 import dev.dariondong.railtrail.data.TrainSubscription
+import dev.dariondong.railtrail.data.StationPosition
 import dev.dariondong.railtrail.data.TransferOption
+import dev.dariondong.railtrail.data.stationPosition
 import dev.dariondong.railtrail.util.DAY
 import dev.dariondong.railtrail.util.WEEKDAYS
 import dev.dariondong.railtrail.util.cst
@@ -1339,16 +1341,25 @@ private fun OdTransferRow(
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
-        val liveStage = when {
-            now < o.dep -> null
-            now < o.a.arr -> "当前：第一程 ${o.a.t.code} 运行中"
-            now < o.b.dep -> "当前：换乘中 · $xName · 等待 ${fmtDur(o.wait)}"
-            now < o.b.arr -> "当前：第二程 ${o.b.t.code} 运行中"
-            else -> null
+        val stage: StationPosition? = when {
+            now < o.dep || now >= o.arr -> null
+            now < o.a.arr -> stationPosition(
+                model, o.a.t, o.a.day, o.a.ka, o.a.kb, o.a.dep, o.a.arr, now,
+            )
+            now < o.b.dep -> {
+                val arrived = model.stations[o.a.t.st[o.a.kb]].name
+                val nextPos = stationPosition(
+                    model, o.b.t, o.b.day, o.b.ka, o.b.kb, o.b.dep, o.b.arr, now,
+                )
+                StationPosition(arrived, if (o.x != o.y) yName else nextPos?.next)
+            }
+            else -> stationPosition(
+                model, o.b.t, o.b.day, o.b.ka, o.b.kb, o.b.dep, o.b.arr, now,
+            )
         }
-        if (liveStage != null) {
+        if (stage != null) {
             Text(
-                liveStage,
+                "当前：${stage.current} · 下一站：${stage.next ?: "—"}",
                 color = ui.ok,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,

@@ -24,6 +24,7 @@ import dev.dariondong.railtrail.data.JourneyStore
 import dev.dariondong.railtrail.data.JourneySubscription
 import dev.dariondong.railtrail.data.Leg
 import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.data.ModelRepo
 import dev.dariondong.railtrail.data.Place
 import dev.dariondong.railtrail.data.ProfileStore
 import dev.dariondong.railtrail.data.Train
@@ -197,6 +198,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 val b = withContext(Dispatchers.IO) { BasemapLoader.load(open) }
+                ModelRepo.current = m
                 model = m
                 basemap = b
                 homePlace = resolveHomePlace(m)
