@@ -918,7 +918,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // ---------------- theme / filters ----------------
-    fun setFontScale(scale: Float) {
+    fun updateFontScale(scale: Float) {
         val value = scale.coerceIn(0.85f, 1.35f)
         fontScale = value
         prefs.edit().putFloat("fontScale", value).apply()

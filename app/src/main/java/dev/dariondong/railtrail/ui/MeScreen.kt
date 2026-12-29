@@ -96,7 +96,6 @@ fun MeTab(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("RailTrail", color = ui.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("离线铁路时刻与列车运行地图 · v$version", color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -114,7 +113,6 @@ fun MeTab(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(vm.profileName, color = ui.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("点击修改名称和头像", color = ui.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                     Text("编辑 ›", color = ui.accent, fontSize = 12.sp)
                 }
@@ -194,13 +192,12 @@ fun MeTab(
                         for ((label, scale) in options) {
                             SmallButton(
                                 text = label,
-                                onClick = { vm.setFontScale(scale) },
+                                onClick = { vm.updateFontScale(scale) },
                                 ui = ui,
                                 selected = kotlin.math.abs(vm.fontScale - scale) < 0.01f,
                             )
                         }
                     }
-                    Text("影响地图标注和所有页面文字", color = ui.muted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
@@ -262,7 +259,7 @@ fun MeTab(
         }
         item(key = "update") {
             MeCard(ui) {
-                MeLinkRow("检查应用更新（GitHub Releases）", ui) {
+                MeLinkRow("检查应用更新 · 当前 v$version", ui) {
                     updateDialog = true
                     if (vm.updateAvailable == null && vm.updateFile == null) vm.checkForAppUpdate()
                 }
@@ -284,7 +281,7 @@ fun MeTab(
 
         item(key = "footer") {
             Text(
-                "默认离线运行；仅在你点击“检查并更新数据”、使用车迷数据查询或检查应用更新时联网；订阅进度通知需要通知权限。定位只在本机用于“附近推荐”，不会上传。列车位置按图定时刻表推算，不是实时 GPS；晚点、停运和临时调整不会反映。",
+                "默认离线；仅手动更新数据、车迷查询、检查应用更新时联网。位置按图定时刻表推算，不是实时 GPS。",
                 color = ui.faint,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
@@ -315,17 +312,17 @@ fun MeTab(
             text = {
                 Column {
                     Text(
-                        "路网、车站、车次时刻与底图数据默认内置在 APK 中；只有你在“我的 → 检查并更新数据”主动点击，或使用“车迷数据”查询 rail.re 的历史担当时，应用才会联网。车迷查询只发送你输入的车次或车组号，不携带其他个人信息。通知权限只用于显示订阅车次的进度通知（Android 16 上可提升为实时活动/状态栏胶囊）。",
+                        "时刻表与底图默认内置；仅手动更新数据、车迷查询和检查应用更新时联网。车迷查询只发送车次或车组号。",
                         color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "主题、车次号显示、线路着色、常用车站与订阅只保存在本机；应用没有统计 SDK，也不会把搜索、选择或使用记录发送出去。定位仅在本机计算离你最近的车站和车次，不会上传；下载数据时不会携带个人设备或使用信息。",
+                        "主题、订阅、常用车站和个人资料只保存在本机；无统计 SDK。定位只在本机计算。",
                         color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "列车位置由时刻表推算；数据版权与来源见“关于数据与算法”。",
+                        "列车位置按图定时刻表推算；数据来源见“关于数据与算法”。",
                         color = ui.muted, fontSize = 11.sp, lineHeight = 17.sp,
                     )
                 }
@@ -390,7 +387,7 @@ private fun AppUpdateDialog(vm: RailwayViewModel, ui: UiColors, context: android
                     }
                     vm.updateChecked && error == null -> Text("已是最新版本 v${vm.updateCurrentVersion}", color = ui.muted, fontSize = 12.sp)
                     error != null -> Text("检查/下载失败：$error", color = ui.danger, fontSize = 12.sp, lineHeight = 18.sp)
-                    else -> Text("从 GitHub Releases 获取最新版安装包。", color = ui.muted, fontSize = 12.sp)
+                    else -> Unit
                 }
                 if (error != null && info != null) {
                     Text("检查/下载失败：$error", color = ui.danger, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
