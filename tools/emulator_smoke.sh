@@ -208,6 +208,13 @@ if tap_by_text "我的" any; then
   sleep 2
   shot 09-me.png
   capture_ui screens/ui-me.xml
+  if tap_by_text "关于 RailTrail" any; then
+    sleep 1
+    shot 09a-about.png
+    capture_ui screens/ui-about.xml
+    adb shell input keyevent KEYCODE_BACK
+    sleep 1
+  fi
   if tap_by_text "检查并更新数据" any; then
     sleep 10
     shot 09b-data-check.png

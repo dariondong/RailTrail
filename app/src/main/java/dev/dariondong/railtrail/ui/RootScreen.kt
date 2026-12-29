@@ -300,7 +300,7 @@ fun RootScreen(vm: RailwayViewModel) {
     }
 
     if (showAbout) {
-        AboutDialog(vm, ui) { showAbout = false }
+        AboutPage(vm, ui) { showAbout = false }
     }
 }
 
@@ -1008,55 +1008,3 @@ private fun SpeedChip(label: String, selected: Boolean, ui: UiColors, onClick: (
     }
 }
 
-@Composable
-private fun AboutDialog(vm: RailwayViewModel, ui: UiColors, onDismiss: () -> Unit) {
-    val m = vm.model ?: return
-    val meta = m.meta
-    val generated = runCatching {
-        java.time.Instant.parse(meta.generatedAt)
-            .atZone(java.time.ZoneId.of("Asia/Shanghai"))
-            .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-    }.getOrElse { meta.generatedAt.take(16).replace('T', ' ') }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭", color = ui.accent) } },
-        title = { Text("关于数据", color = ui.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-        containerColor = ui.cardSolid,
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                AboutHeading("数据范围", ui)
-                Text(
-                    "时刻表日期：${meta.dates.first()} ~ ${meta.dates.last()}（共 ${meta.dates.size} 天）；车次 ${countFormat(m.trains.size)} 个，其中可在地图上定位 ${countFormat(meta.counts.drawable)} 个；车站 ${countFormat(m.stations.size)} 个。\n数据生成于 $generated（北京时间）。" +
-                        (meta.osmBase?.let { "路网数据时间 ${it.take(10)}。" } ?: ""),
-                    color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
-                )
-                Text("选择范围之外的日期时，按“同星期几”的时刻推算。", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                AboutHeading("列车位置是怎么算的", ui)
-                Text(
-                    "位置按图定时刻表推算，不是实时 GPS：两站之间沿铁路线的径路插值，并考虑起步加速和进站减速；晚点、停运、临时调整不会反映出来。",
-                    color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
-                )
-                AboutHeading("数据来源", ui)
-                Text(
-                    "• 铁路线与车站位置：© OpenStreetMap 贡献者（ODbL）\n• 车次与时刻：中国铁路 12306 公开查询接口\n• 底图：cn-atlas（省界）、Natural Earth（陆地、河湖）、南海断续线",
-                    color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
-                )
-                AboutHeading("功能", ui)
-                Text(
-                    "首页：订阅、常用车站、附近推荐。全景：地图、时间轴、车次经停、车站。站到站：直达、中转、整程订阅。车次详情：回放、订阅、分享、历史担当。我的：更新时间表、字号与外观、检查应用更新。",
-                    color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
-                )
-                Text(
-                    "默认离线；仅手动更新数据、车迷查询、检查应用更新时联网。车迷查询只发送车次或车组号。定位只在本机计算。位置按图定时刻表推算。",
-                    color = ui.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-        },
-    )
-}
-
-@Composable
-private fun AboutHeading(text: String, ui: UiColors) {
-    Text(text, color = ui.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 3.dp))
-}

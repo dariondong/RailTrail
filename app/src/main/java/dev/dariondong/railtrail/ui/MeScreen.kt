@@ -271,9 +271,7 @@ fun MeTab(
         }
         item(key = "about") {
             MeCard(ui) {
-                MeLinkRow("关于数据与算法", ui, onAbout)
-                MeDivider(ui)
-                MeLinkRow("数据来源与许可", ui, onAbout)
+                MeLinkRow("关于 RailTrail", ui, onAbout)
                 MeDivider(ui)
                 MeLinkRow("隐私说明", ui) { privacy = true }
             }
