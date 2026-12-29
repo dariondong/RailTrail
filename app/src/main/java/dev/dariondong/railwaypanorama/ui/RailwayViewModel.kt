@@ -440,7 +440,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setHomePlace(p: Place?) {
+    fun updateHomePlace(p: Place?) {
         homePlace = p
         prefs.edit().putString("homePlaceKey", p?.key ?: "").apply()
     }
@@ -452,7 +452,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         if (i != null) selectStation(i)
     }
 
-    fun setMapActive(active: Boolean) {
+    fun updateMapActive(active: Boolean) {
         if (mapActive == active) return
         mapActive = active
         if (active) dirty = true

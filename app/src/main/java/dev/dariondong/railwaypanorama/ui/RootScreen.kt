@@ -166,7 +166,7 @@ fun RootScreen(vm: RailwayViewModel) {
     }
 
     LaunchedEffect(tab) {
-        vm.setMapActive(tab == AppTab.MAP)
+        vm.updateMapActive(tab == AppTab.MAP)
     }
 
     val mapPanelOpen = tab == AppTab.MAP &&

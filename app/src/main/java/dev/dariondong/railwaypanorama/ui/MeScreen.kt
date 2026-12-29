@@ -116,7 +116,7 @@ fun MeTab(
                 if (vm.homePlace != null) {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border.copy(alpha = 0.6f)))
                     Row(
-                        Modifier.fillMaxWidth().clickable { vm.setHomePlace(null) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().clickable { vm.updateHomePlace(null) }.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("清除常用车站", color = ui.danger, fontSize = 12.sp)
@@ -195,7 +195,7 @@ fun MeTab(
             vm = vm,
             ui = ui,
             onPick = {
-                vm.setHomePlace(it)
+                vm.updateHomePlace(it)
                 picker = false
             },
             onDismiss = { picker = false },

@@ -357,7 +357,7 @@ fun HomeTab(
             vm = vm,
             ui = ui,
             onPick = {
-                vm.setHomePlace(it)
+                vm.updateHomePlace(it)
                 picker = false
             },
             onDismiss = { picker = false },
