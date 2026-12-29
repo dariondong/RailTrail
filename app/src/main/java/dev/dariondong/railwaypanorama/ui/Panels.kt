@@ -117,7 +117,8 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
         }
     }
 
-    val frac = ((rel - t.start) / (t.end - t.start).takeIf { it != 0.0 } ?: 1.0).coerceIn(0.0, 1.0)
+    val span = (t.end - t.start).takeIf { it != 0.0 } ?: 1.0
+    val frac = ((rel - t.start) / span).coerceIn(0.0, 1.0)
 
     Surface(
         modifier = modifier,

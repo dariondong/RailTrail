@@ -56,7 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,7 +81,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.data.SearchItem
 import dev.dariondong.railwaypanorama.util.WEEKDAYS
 import dev.dariondong.railwaypanorama.util.cst
 import dev.dariondong.railwaypanorama.util.dateOfDayNum
@@ -246,12 +245,12 @@ private fun AppLogo(size: Dp, ui: UiColors) {
             moveTo(w * 0.16f, h * 0.72f)
             cubicTo(w * 0.38f, h * 0.46f, w * 0.56f, h * 0.42f, w * 0.84f, h * 0.30f)
         }
-        drawPath(p1, Color(ui.railHsr), style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        drawPath(p1, ui.railHsr, style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         val p2 = Path().apply {
             moveTo(w * 0.16f, h * 0.84f)
             cubicTo(w * 0.42f, h * 0.66f, w * 0.62f, h * 0.62f, w * 0.84f, h * 0.50f)
         }
-        drawPath(p2, Color(ui.muted).copy(alpha = 0.6f), style = Stroke(width = stroke * 0.6f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        drawPath(p2, ui.muted.copy(alpha = 0.6f), style = Stroke(width = stroke * 0.6f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         drawCircle(Color(0xFFFF4D4F), radius = w * 0.105f, center = Offset(w * 0.58f, h * 0.42f))
     }
 }
@@ -672,7 +671,7 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
                                 context,
                                 { _, y, mo, dd ->
                                     val newDay = LocalDate.of(y, mo + 1, dd).toEpochDay().toInt()
-                                    vm.setTime(dayStartMs(newDay) + c.minutes * 60000L)
+                                    vm.setTime(dayStartMs(newDay) + (c.minutes * 60000.0).toLong())
                                 },
                                 ld.year, ld.monthValue - 1, ld.dayOfMonth
                             ).show()
@@ -695,7 +694,7 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
                             context,
                             { _, y, mo, dd ->
                                 val newDay = LocalDate.of(y, mo + 1, dd).toEpochDay().toInt()
-                                vm.setTime(dayStartMs(newDay) + c.minutes * 60000L)
+                                vm.setTime(dayStartMs(newDay) + (c.minutes * 60000.0).toLong())
                             },
                             ld.year, ld.monthValue - 1, ld.dayOfMonth
                         ).show()
@@ -717,7 +716,7 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
             }
             Slider(
                 value = c.minutes.toFloat(),
-                onValueChange = { v -> vm.setTime(dayStartMs(dayNum) + v.toDouble() * 60000.0) },
+                onValueChange = { v -> vm.setTime(dayStartMs(dayNum) + (v.toDouble() * 60000.0).toLong()) },
                 valueRange = 0f..1440f,
                 colors = SliderDefaults.colors(
                     thumbColor = ui.accent,

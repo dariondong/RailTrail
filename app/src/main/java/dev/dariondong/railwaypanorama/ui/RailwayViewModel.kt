@@ -492,7 +492,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         playbackOf = t
         follow = true
         val start = if (leg != null) max(t.t0, t.dep[leg[0]].toDouble()) else t.t0
-        setTime(dayStartMs(selectedDay) + ((start - 1) * 60000L))
+        setTime(dayStartMs(selectedDay) + ((start - 1) * 60000.0).toLong())
         speed = playbackSpeed
         playing = true
         live = false
