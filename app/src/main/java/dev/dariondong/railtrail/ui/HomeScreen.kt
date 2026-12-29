@@ -159,6 +159,15 @@ private fun trainMetaLine(t: Train, m: Model): String = listOfNotNull(
     t.codesSummary(),
 ).joinToString(" · ")
 
+private fun trainShortMeta(t: Train, m: Model): String = listOfNotNull(
+    TRAIN_CLASS_NAMES[t.cls] ?: "旅客列车",
+    "全程 ${fmtDur(t.end - t.start)}",
+    t.stopSummary(),
+    t.endSummary(),
+    t.dailySummary(m),
+    t.codesSummary(),
+).joinToString(" · ")
+
 @Composable
 fun HomeTab(
     vm: RailwayViewModel,
@@ -219,7 +228,7 @@ fun HomeTab(
     LazyColumn(
         modifier = modifier.statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -506,7 +515,7 @@ private fun StationStatusSection(
     onOpenDwelling: (BoardRow) -> Unit,
     onOpenArrival: (BoardRow) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -581,6 +590,7 @@ private fun StatusChip(text: String, ui: UiColors) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrainTicket(
     vm: RailwayViewModel,
@@ -622,111 +632,109 @@ private fun TrainTicket(
     val countdownSize = if (countdown.length >= 7) 18.sp else 26.sp
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = ui.cardSolid,
         border = BorderStroke(1.dp, ui.border),
         shadowElevation = 4.dp,
     ) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .clickable { onOpen(row) }
+                .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 10.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TrainBadge(t.code, t.cls, theme, ui, big = true, width = 64.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name}",
-                            color = ui.text,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "${TRAIN_CLASS_NAMES[t.cls] ?: "旅客列车"} · $dateText",
-                            color = ui.muted,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TrainBadge(t.code, t.cls, theme, ui, big = true, width = 64.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name}",
+                        color = ui.text,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "${TRAIN_CLASS_NAMES[t.cls] ?: "旅客列车"} · $dateText",
+                        color = ui.muted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Column {
-                        Text(
-                            bigTime,
-                            color = ui.text,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                        Text(bigTimeLabel, color = ui.muted, fontSize = 12.sp, maxLines = 1)
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    stationDetail,
-                    color = ui.muted,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    trainMetaLine(t, m),
-                    color = ui.faint,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    minLines = 2,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column {
+                    Text(
+                        bigTime,
+                        color = ui.text,
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(bigTimeLabel, color = ui.muted, fontSize = 12.sp, maxLines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ui.active)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    Text(
+                        countdown,
+                        color = ui.accent,
+                        fontSize = countdownSize,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(countdownLabel, color = ui.muted, fontSize = 11.sp, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Text("查看车次 ›", color = ui.accent, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                stationDetail,
+                color = ui.muted,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(12.dp))
             Box(
                 Modifier
-                    .width(100.dp)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
-                    .background(ui.active)
+                    .fillMaxWidth()
+                    .height(1.dp)
                     .drawBehind {
-                        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
                         drawLine(
                             color = ui.border,
-                            start = Offset(0f, 10.dp.toPx()),
-                            end = Offset(0f, size.height - 10.dp.toPx()),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
                             strokeWidth = 1.dp.toPx(),
                             pathEffect = dash,
                         )
                     }
-                    .padding(horizontal = 8.dp, vertical = 12.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(
-                    Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            countdown,
-                            color = ui.accent,
-                            fontSize = countdownSize,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                        Text(countdownLabel, color = ui.muted, fontSize = 11.sp, maxLines = 1)
-                    }
-                    Text("查看车次 ›", color = ui.accent, fontSize = 10.sp, maxLines = 1)
-                }
+                InfoChip("全程 ${fmtDur(t.end - t.start)}", ui)
+                InfoChip(t.stopSummary(), ui)
+                t.kmSummary()?.let { InfoChip(it, ui) }
+                InfoChip(t.endSummary(), ui)
+                t.dailySummary(m)?.let { InfoChip(it, ui) }
+                t.codesSummary()?.let { InfoChip(it, ui) }
             }
         }
     }
@@ -770,9 +778,9 @@ private fun UpcomingTrainRow(
         border = BorderStroke(1.dp, ui.border),
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(58.dp)) {
-                Text(fmtClock(cst(row.dep).minutes), color = ui.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.width(64.dp)) {
+                Text(fmtClock(cst(row.dep).minutes), color = ui.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(dayLabel(row.dep, today), color = ui.muted, fontSize = 10.sp, maxLines = 1)
             }
             Column(Modifier.weight(1f)) {
@@ -810,12 +818,11 @@ private fun UpcomingTrainRow(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    trainMetaLine(t, m),
+                    trainShortMeta(t, m),
                     color = ui.faint,
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
-                    minLines = 2,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
