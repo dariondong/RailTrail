@@ -1255,7 +1255,17 @@ private fun SubscriptionCard(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(82.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ui.input)
+            ) {
+                Train3DArt(sub.cls, theme, ui, Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.height(10.dp))
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -1554,6 +1564,16 @@ private fun TrainHero(
                 Text(label, color = ui.muted, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
                 StatusChip(chip, ui)
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ui.input)
+            ) {
+                Train3DArt(t.cls, theme, ui, Modifier.fillMaxSize())
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
