@@ -282,7 +282,18 @@ private fun BottomNav(selected: AppTab, ui: UiColors, onSelect: (AppTab) -> Unit
                             .clickable { onSelect(tab) }
                             .padding(vertical = 6.dp),
                     ) {
-                        Icon(icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(22.dp))
+                        if (tab == AppTab.OD) {
+                            Canvas(Modifier.size(22.dp)) {
+                                val sw = 2.dp.toPx()
+                                val cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                drawLine(color, Offset(size.width * 0.20f, size.height * 0.34f), Offset(size.width * 0.82f, size.height * 0.34f), strokeWidth = sw, cap = cap)
+                                drawLine(color, Offset(size.width * 0.66f, size.height * 0.20f), Offset(size.width * 0.82f, size.height * 0.34f), strokeWidth = sw, cap = cap)
+                                drawLine(color, Offset(size.width * 0.80f, size.height * 0.66f), Offset(size.width * 0.18f, size.height * 0.66f), strokeWidth = sw, cap = cap)
+                                drawLine(color, Offset(size.width * 0.34f, size.height * 0.80f), Offset(size.width * 0.18f, size.height * 0.66f), strokeWidth = sw, cap = cap)
+                            }
+                        } else {
+                            Icon(icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(22.dp))
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             tab.label,

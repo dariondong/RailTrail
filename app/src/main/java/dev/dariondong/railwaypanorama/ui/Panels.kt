@@ -37,10 +37,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -813,17 +815,23 @@ private fun TransferLegRow(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PlacePickerDialog(title: String, vm: RailwayViewModel, ui: UiColors, onPick: (Place) -> Unit, onDismiss: () -> Unit) {
     val m = vm.model ?: return
     var query by remember { mutableStateOf("") }
     val candidates = remember(query) { m.placeCandidates(query, 12) }
     val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val close = {
+        keyboard?.hide()
+        onDismiss()
+    }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(120)
         runCatching { focus.requestFocus() }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(24.dp),
             shape = RoundedCornerShape(14.dp),
@@ -834,7 +842,7 @@ fun PlacePickerDialog(title: String, vm: RailwayViewModel, ui: UiColors, onPick:
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, color = ui.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Box(Modifier.size(28.dp).clickable { onDismiss() }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(28.dp).clickable { close() }, contentAlignment = Alignment.Center) {
                         Text("×", color = ui.muted, fontSize = 20.sp)
                     }
                 }
@@ -845,6 +853,12 @@ fun PlacePickerDialog(title: String, vm: RailwayViewModel, ui: UiColors, onPick:
                     textStyle = TextStyle(color = ui.text, fontSize = 14.sp),
                     cursorBrush = SolidColor(ui.accent),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
+                        candidates.firstOrNull()?.let {
+                            keyboard?.hide()
+                            onPick(it.first)
+                        }
+                    }),
                     modifier = Modifier
                         .padding(top = 8.dp)
                         .fillMaxWidth()
@@ -865,7 +879,10 @@ fun PlacePickerDialog(title: String, vm: RailwayViewModel, ui: UiColors, onPick:
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable { onPick(p) }
+                                .clickable {
+                                    keyboard?.hide()
+                                    onPick(p)
+                                }
                                 .padding(vertical = 8.dp, horizontal = 4.dp)
                         ) {
                             Text(p.text, color = ui.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
