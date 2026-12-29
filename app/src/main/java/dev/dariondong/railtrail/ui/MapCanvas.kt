@@ -200,6 +200,7 @@ private class StaticMapCache {
     var width: Int = 0
     var height: Int = 0
     var density: Float = 0f
+    var fontScale: Float = 1f
     var spare: Bitmap? = null
 
     fun acquireBuffer(w: Int, h: Int): Bitmap {
@@ -224,6 +225,7 @@ private class StaticMapCache {
         w: Int,
         h: Int,
         d: Float,
+        fontScale: Float,
     ) {
         val old = this.bitmap
         this.bitmap = bitmap
@@ -262,6 +264,7 @@ private fun drawStaticMap(
     w: Int,
     h: Int,
     d: Float,
+    fontScale: Float,
 ) {
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     val stroke = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -330,7 +333,7 @@ private fun drawStaticMap(
         for (lab in bm.provinceLabels) {
             val p = Projection.project(camera, w, h, lab.lon.toDouble(), lab.lat.toDouble())
             if (p[0] < -60 || p[0] > w + 60 || p[1] < -30 || p[1] > h + 30) continue
-            drawLabel(c, lab.name, p[0].toFloat(), p[1].toFloat(), 13f * d, C.provinceLabel, C.ocean, textFill, textStroke, center = true)
+            drawLabel(c, lab.name, p[0].toFloat(), p[1].toFloat(), 13f * d * fontScale, C.provinceLabel, C.ocean, textFill, textStroke, center = true)
             grid.tryAdd(p[0].toFloat() - 30 * d, p[1].toFloat() - 16 * d, p[0].toFloat() + 30 * d, p[1].toFloat() + 6 * d)
         }
     }
@@ -350,7 +353,7 @@ private fun drawStaticMap(
                 1 -> 13f
                 2 -> 12f
                 else -> 11f
-            } * d
+            } * d * fontScale
             textFill.textSize = size
             val tw = textFill.measureText(city.name).let { if (it > 0) it else city.name.length * size }
             if (!grid.tryAdd(p[0].toFloat() - tw / 2, p[1].toFloat() - size, p[0].toFloat() + tw / 2, p[1].toFloat() + 2 * d)) continue
@@ -372,11 +375,26 @@ private fun drawStaticMap(
         if (zoom < minDot) continue
         val p = Projection.project(camera, w, h, s.lon, s.lat)
         if (p[0] < -10 || p[0] > w + 10 || p[1] < -10 || p[1] > h + 10) continue
-        val r = (if (zoom < 6) {
-            if (tier == 1) 2.8f else 2.0f
-        } else {
-            if (tier == 1) 6f else if (tier == 2) 5f else 4f
-        }) * d
+        val r = when {
+            zoom < 5.5 -> when (tier) {
+                1 -> 3.8f
+                2 -> 2.6f
+                3 -> 1.9f
+                else -> 1.6f
+            }
+            zoom < 7.5 -> when (tier) {
+                1 -> 9.0f
+                2 -> 6.6f
+                3 -> 4.7f
+                else -> 3.6f
+            }
+            else -> when (tier) {
+                1 -> 8.2f
+                2 -> 6.0f
+                3 -> 4.4f
+                else -> 3.3f
+            }
+        } * d
         val cx = p[0].toFloat()
         val cy = p[1].toFloat()
         if (s.flag == 2) {
@@ -405,11 +423,17 @@ private fun drawStaticMap(
         if (zoom < minLabel) continue
         val p = Projection.project(camera, w, h, s.lon, s.lat)
         if (p[0] < -80 || p[0] > w + 80 || p[1] < -30 || p[1] > h + 30) continue
-        val size = (if (tier == 1) 13f else if (tier == 2) 12f else 11f) * d
+        val size = (if (tier == 1) 15f else if (tier == 2) 13f else 11.5f) * d * fontScale
+        val lift = (when (tier) {
+            1 -> 17f
+            2 -> 13f
+            3 -> 9.5f
+            else -> 8f
+        }) * d
         val x0 = p[0].toFloat() - s.name.length * size / 2
-        val y0 = p[1].toFloat() - size - 6 * d
+        val y0 = p[1].toFloat() - lift - size
         if (!grid.tryAdd(x0, y0, x0 + s.name.length * size, y0 + size)) continue
-        drawLabel(c, s.name, p[0].toFloat(), p[1].toFloat() - 8 * d, size, C.stationLabel, C.stationHalo, textFill, textStroke, center = true)
+        drawLabel(c, s.name, p[0].toFloat(), p[1].toFloat() - lift, size, C.stationLabel, C.stationHalo, textFill, textStroke, center = true)
     }
 }
 
@@ -446,6 +470,11 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
     val buildRequest = remember { mutableStateOf(0) }
     val cacheVersion = remember { mutableStateOf(0) }
     val densityValue = LocalDensity.current.density
+    val fontScale = vm.fontScale
+
+    LaunchedEffect(vm.fontScale) {
+        if (staticCache.bitmap != null) buildRequest.value++
+    }
 
     // Request a background static-map rebuild after the camera has settled.
     LaunchedEffect(vm, model, basemap) {
@@ -476,7 +505,8 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
             val d = densityValue
             val cache = staticCache
             if (cache.bitmap != null && cache.camera == cam && cache.theme == theme &&
-                cache.traffic == traffic && cache.width == w && cache.height == h && cache.density == d
+                cache.traffic == traffic && cache.width == w && cache.height == h &&
+                cache.density == d && cache.fontScale == fontScale
             ) {
                 return@collect
             }
@@ -485,9 +515,9 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
             var installed = false
             try {
                 withContext(Dispatchers.Default) {
-                    drawStaticMap(Canvas(buffer), m, bm, mp, cam, colors, traffic, w, h, d)
+                    drawStaticMap(Canvas(buffer), m, bm, mp, cam, colors, traffic, w, h, d, fontScale)
                 }
-                cache.install(buffer, cam, theme, traffic, w, h, d)
+                cache.install(buffer, cam, theme, traffic, w, h, d, fontScale)
                 installed = true
                 cacheVersion.value++
             } finally {
@@ -645,7 +675,7 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
                 if (zoom >= 6.0) {
                     val timeTxt = if (k == 0) fmtClock(sel.dep[k]) else fmtClock(sel.arr[k])
                     val label = "${s.name} $timeTxt"
-                    val size = 11.5f * d
+                    val size = 11.5f * d * fontScale
                     val x0 = p[0].toFloat() + 8 * d
                     val y0 = p[1].toFloat() - size / 2
                     if (routeGrid.tryAdd(x0, y0, x0 + label.length * size, y0 + size)) {
@@ -737,13 +767,13 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
                 val p = Projection.project(camera, wInt, hInt, frame.lons[i], frame.lats[i])
                 val x0 = p[0].toFloat() + 11 * d
                 val y0 = p[1].toFloat() - 8 * d
-                textFill.textSize = 11.5f * d
+                textFill.textSize = 11.5f * d * fontScale
                 val tw = textFill.measureText(t.code)
                 val width = if (tw > 0) tw else t.code.length * 7.4f * d
                 val x1 = x0 + width + 4 * d
                 val y1 = p[1].toFloat() + 8 * d
                 if (!labelGrid.tryAdd(x0 - 10 * d, y0, x1, y1)) continue
-                drawLabel(c, t.code, x0, p[1].toFloat() + 4 * d, 11.5f * d, C.labelColor, C.labelHalo, textFill, textStroke, center = false, bold = true)
+                drawLabel(c, t.code, x0, p[1].toFloat() + 4 * d, 11.5f * d * fontScale, C.labelColor, C.labelHalo, textFill, textStroke, center = false, bold = true)
                 count++
                 if (count >= 250) break
             }
@@ -761,7 +791,7 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
                 stroke.color = ((255 * (1 - pulse * 0.8f)).toInt() shl 24) or (col and 0x00ffffff)
                 stroke.strokeWidth = 2.5f * d
                 c.drawCircle(p[0].toFloat(), p[1].toFloat(), r, stroke)
-                drawLabel(c, sel.code, p[0].toFloat(), p[1].toFloat() - 20 * d, 14f * d, C.labelColor, C.labelHalo, textFill, textStroke, center = true, bold = true)
+                drawLabel(c, sel.code, p[0].toFloat(), p[1].toFloat() - 20 * d, 14f * d * fontScale, C.labelColor, C.labelHalo, textFill, textStroke, center = true, bold = true)
             }
         }
 

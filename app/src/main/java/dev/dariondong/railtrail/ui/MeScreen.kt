@@ -3,6 +3,11 @@ package dev.dariondong.railtrail.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import java.io.File
 import dev.dariondong.railtrail.data.Place
 import dev.dariondong.railtrail.util.cst
 import java.text.NumberFormat
@@ -68,6 +75,7 @@ fun MeTab(
     var picker by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
     var railOpen by remember { mutableStateOf(false) }
+    var updateDialog by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
     val generated = remember(meta.generatedAt) {
         runCatching {
@@ -177,6 +185,23 @@ fun MeTab(
                 MeSwitchRow("按车流量着色线路", vm.traffic, ui) {
                     vm.toggleTraffic()
                 }
+                MeDivider(ui)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Text("字号", color = ui.text, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val options = listOf("小" to 0.9f, "标准" to 1f, "大" to 1.12f, "特大" to 1.25f)
+                        for ((label, scale) in options) {
+                            SmallButton(
+                                text = label,
+                                onClick = { vm.setFontScale(scale) },
+                                ui = ui,
+                                selected = kotlin.math.abs(vm.fontScale - scale) < 0.01f,
+                            )
+                        }
+                    }
+                    Text("影响地图标注和所有页面文字", color = ui.muted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+                }
             }
         }
 
@@ -232,6 +257,18 @@ fun MeTab(
             }
         }
 
+        item(key = "update-title") {
+            MeSectionTitle("应用更新", ui)
+        }
+        item(key = "update") {
+            MeCard(ui) {
+                MeLinkRow("检查应用更新（GitHub Releases）", ui) {
+                    updateDialog = true
+                    if (vm.updateAvailable == null && vm.updateFile == null) vm.checkForAppUpdate()
+                }
+            }
+        }
+
         item(key = "about-title") {
             MeSectionTitle("关于", ui)
         }
@@ -247,7 +284,7 @@ fun MeTab(
 
         item(key = "footer") {
             Text(
-                "默认离线运行；仅在你点击“检查并更新数据”时联网下载最新时刻表；订阅进度通知需要通知权限。定位只在本机用于“附近推荐”，不会上传。列车位置按图定时刻表推算，不是实时 GPS；晚点、停运和临时调整不会反映。",
+                "默认离线运行；仅在你点击“检查并更新数据”、使用车迷数据查询或检查应用更新时联网；订阅进度通知需要通知权限。定位只在本机用于“附近推荐”，不会上传。列车位置按图定时刻表推算，不是实时 GPS；晚点、停运和临时调整不会反映。",
                 color = ui.faint,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
@@ -302,6 +339,99 @@ fun MeTab(
 
     if (railOpen) {
         RailReLookupDialog(ui = ui, initialMode = "emu", initialQuery = "", onDismiss = { railOpen = false })
+    }
+
+    if (updateDialog) {
+        AppUpdateDialog(vm, ui, context) { updateDialog = false }
+    }
+}
+
+@Composable
+private fun AppUpdateDialog(vm: RailwayViewModel, ui: UiColors, context: android.content.Context, onDismiss: () -> Unit) {
+    val info = vm.updateAvailable
+    val file = vm.updateFile
+    val error = vm.updateError
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ui.cardSolid,
+        title = { Text("应用更新", color = ui.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                when {
+                    vm.updateChecking -> Text("正在检查 GitHub Releases…", color = ui.muted, fontSize = 12.sp)
+                    vm.updateDownloading -> {
+                        Text("正在下载 ${info?.version ?: ""}", color = ui.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)).background(ui.input)
+                        ) {
+                            Box(Modifier.fillMaxWidth(vm.updateProgress).height(7.dp).background(ui.accent))
+                        }
+                        Text("${(vm.updateProgress * 100).toInt()}%", color = ui.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    file != null -> {
+                        Text("v${info?.version.orEmpty()} 下载完成", color = ui.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("文件校验通过，点击安装更新。", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    info != null -> {
+                        Text("发现新版本 v${info.version}", color = ui.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        if (info.size > 0) Text("${info.size / 1024 / 1024} MB", color = ui.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                        if (info.notes.isNotBlank()) {
+                            Text(
+                                info.notes,
+                                color = ui.muted,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                maxLines = 8,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                    }
+                    vm.updateChecked && error == null -> Text("已是最新版本 v${vm.updateCurrentVersion}", color = ui.muted, fontSize = 12.sp)
+                    error != null -> Text("检查/下载失败：$error", color = ui.danger, fontSize = 12.sp, lineHeight = 18.sp)
+                    else -> Text("从 GitHub Releases 获取最新版安装包。", color = ui.muted, fontSize = 12.sp)
+                }
+                if (error != null && info != null) {
+                    Text("检查/下载失败：$error", color = ui.danger, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                vm.updateDownloading -> TextButton(onClick = onDismiss) { Text("后台下载", color = ui.muted) }
+                file != null -> TextButton(onClick = { installApk(context, file) }) { Text("安装更新", color = ui.accent) }
+                info != null -> TextButton(onClick = { vm.downloadAppUpdate() }) { Text("下载更新", color = ui.accent) }
+                error != null && info == null -> TextButton(onClick = { vm.checkForAppUpdate() }) { Text("重试", color = ui.accent) }
+                vm.updateChecking -> TextButton(onClick = onDismiss) { Text("关闭", color = ui.muted) }
+                else -> TextButton(onClick = onDismiss) { Text("关闭", color = ui.accent) }
+            }
+        },
+        dismissButton = {
+            if (!vm.updateDownloading) {
+                TextButton(onClick = onDismiss) { Text("关闭", color = ui.muted) }
+            }
+        },
+    )
+}
+
+private fun installApk(context: android.content.Context, file: File) {
+    try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(context, "请允许 RailTrail 安装应用，返回后再点安装", Toast.LENGTH_LONG).show()
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+            )
+            return
+        }
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        Toast.makeText(context, "无法启动安装：${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
     }
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.dariondong.railtrail.data.AppUpdate
 import dev.dariondong.railtrail.data.Basemap
 import dev.dariondong.railtrail.data.BasemapLoader
 import dev.dariondong.railtrail.data.DataLoader
@@ -118,6 +119,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var basemap by mutableStateOf<Basemap?>(null)
 
     var theme by mutableStateOf(if (prefs.getString("theme", "light") == "dark") RpTheme.DARK else RpTheme.LIGHT)
+    var fontScale by mutableStateOf(prefs.getFloat("fontScale", 1f).coerceIn(0.85f, 1.35f))
     var traffic by mutableStateOf(false)
     var labels by mutableStateOf(prefs.getBoolean("labels", true))
     var filters by mutableStateOf(BooleanArray(10) { true })
@@ -157,6 +159,14 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var trainPanelExpanded by mutableStateOf(false)
     var profileName by mutableStateOf("乘客")
     var profileAvatar by mutableStateOf<ImageBitmap?>(null)
+    var updateChecking by mutableStateOf(false)
+    var updateDownloading by mutableStateOf(false)
+    var updateChecked by mutableStateOf(false)
+    var updateProgress by mutableStateOf(0f)
+    var updateCurrentVersion by mutableStateOf("")
+    var updateAvailable by mutableStateOf<AppUpdate.Info?>(null)
+    var updateFile by mutableStateOf<File?>(null)
+    var updateError by mutableStateOf<String?>(null)
 
     val frame = FrameData()
     var frameVersion by mutableStateOf(0)
@@ -166,6 +176,9 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         val profileApp = getApplication<Application>()
+        updateCurrentVersion = runCatching {
+            profileApp.packageManager.getPackageInfo(profileApp.packageName, 0).versionName
+        }.getOrNull() ?: "0"
         profileName = ProfileStore.loadName(profileApp)
         profileAvatar = decodeAvatar(ProfileStore.avatarFile(profileApp))
         subscriptions = SubscriptionStore.pruneExpired(getApplication<Application>(), System.currentTimeMillis())
@@ -353,6 +366,43 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
             val options = BitmapFactory.Options().apply { inSampleSize = 4 }
             BitmapFactory.decodeFile(file.absolutePath, options)?.asImageBitmap()
         }.getOrNull()
+    }
+
+    fun checkForAppUpdate() {
+        if (updateChecking || updateDownloading) return
+        updateChecking = true
+        updateChecked = false
+        updateError = null
+        updateAvailable = null
+        updateFile = null
+        updateProgress = 0f
+        viewModelScope.launch {
+            val result = AppUpdate.check(updateCurrentVersion)
+            updateChecking = false
+            updateChecked = true
+            result.onSuccess { updateAvailable = it }
+                .onFailure { updateError = it.message ?: it.javaClass.simpleName }
+        }
+    }
+
+    fun downloadAppUpdate() {
+        val info = updateAvailable ?: return
+        if (updateDownloading) return
+        updateDownloading = true
+        updateProgress = 0f
+        updateError = null
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val result = AppUpdate.download(app, info) { done, total ->
+                val fraction = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+                mainHandler.post { updateProgress = fraction }
+            }
+            updateDownloading = false
+            result.onSuccess {
+                updateFile = it
+                updateProgress = 1f
+            }.onFailure { updateError = it.message ?: it.javaClass.simpleName }
+        }
     }
 
     fun updateProfileName(name: String) {
@@ -868,6 +918,12 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // ---------------- theme / filters ----------------
+    fun setFontScale(scale: Float) {
+        val value = scale.coerceIn(0.85f, 1.35f)
+        fontScale = value
+        prefs.edit().putFloat("fontScale", value).apply()
+    }
+
     fun toggleTheme() {
         theme = if (theme == RpTheme.DARK) RpTheme.LIGHT else RpTheme.DARK
         prefs.edit().putString("theme", if (theme == RpTheme.LIGHT) "light" else "dark").apply()

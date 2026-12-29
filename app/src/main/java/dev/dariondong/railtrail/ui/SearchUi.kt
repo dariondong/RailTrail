@@ -122,6 +122,7 @@ fun SearchResultRow(item: SearchItem, vm: RailwayViewModel, m: Model, ui: UiColo
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    RailReInlineLine(t.code, ui)
                 }
                 Text(if (item.todayRuns) "今日开行" else "今日不开", color = ui.muted, fontSize = 10.sp)
             }

@@ -187,6 +187,12 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    RailReInlineLine(
+                        trainCode = t.code,
+                        ui = ui,
+                        showEmpty = true,
+                        onClick = { showRail = true },
+                    )
                 }
                 Text(
                     "回到现在",
@@ -353,7 +359,6 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     enabled = existingSubscription != null || rel <= t.end,
                 )
                 SmallButton("跟随", { vm.toggleFollow() }, ui, selected = vm.follow)
-                SmallButton("历史担当", { showRail = true }, ui)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
             Row(

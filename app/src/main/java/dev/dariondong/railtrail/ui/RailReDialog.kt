@@ -1,6 +1,7 @@
 package dev.dariondong.railtrail.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -22,14 +24,59 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import dev.dariondong.railtrail.data.RailReApi
 import dev.dariondong.railtrail.data.RailReRun
+
+/** Inline recent-assignment line for a train, used in the map search list and train panel. */
+@Composable
+fun RailReInlineLine(
+    trainCode: String,
+    ui: UiColors,
+    modifier: Modifier = Modifier,
+    showEmpty: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    var runs by remember(trainCode) { mutableStateOf<List<RailReRun>?>(null) }
+    var failed by remember(trainCode) { mutableStateOf(false) }
+    LaunchedEffect(trainCode) {
+        if (trainCode.isBlank()) { runs = emptyList(); return@LaunchedEffect }
+        delay(250)
+        val result = RailReApi.trainHistory(trainCode)
+        failed = result.isFailure
+        runs = result.getOrNull() ?: emptyList()
+    }
+    val list = runs
+    val text = when {
+        list == null && showEmpty -> "近期担当：查询中…"
+        list == null -> null
+        list.isNotEmpty() -> "近期担当 " + list.take(2).joinToString(" · ") { it.emuNo.orEmpty() }
+        failed -> if (showEmpty) "近期担当：查询失败" else null
+        showEmpty -> "近期担当：暂无记录"
+        else -> null
+    }
+    if (text != null) {
+        var m = modifier
+        if (onClick != null) {
+            m = m.clip(RoundedCornerShape(6.dp)).clickable { onClick() }.padding(vertical = 2.dp)
+        }
+        Text(
+            text,
+            color = if (failed) ui.muted else ui.faint,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = m,
+        )
+    }
+}
 
 @Composable
 fun RailReLookupDialog(

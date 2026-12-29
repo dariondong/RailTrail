@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
 data class RailReRun(
     @SerializedName("date") val date: String? = null,
@@ -18,12 +19,22 @@ data class RailReRun(
 object RailReApi {
     private const val BASE = "https://api.rail.re"
     private val gson = Gson()
+    private val trainCache = ConcurrentHashMap<String, List<RailReRun>>()
+    private val emuCache = ConcurrentHashMap<String, List<RailReRun>>()
 
-    suspend fun trainHistory(train: String): Result<List<RailReRun>> =
-        fetch("$BASE/train/${encode(train)}")
+    suspend fun trainHistory(train: String): Result<List<RailReRun>> {
+        val key = train.trim()
+        trainCache[key]?.let { return Result.success(it) }
+        return fetch("$BASE/train/${encode(key)}")
+            .onSuccess { trainCache[key] = it }
+    }
 
-    suspend fun emuRuns(emu: String): Result<List<RailReRun>> =
-        fetch("$BASE/emu/${encode(emu)}")
+    suspend fun emuRuns(emu: String): Result<List<RailReRun>> {
+        val key = emu.trim()
+        emuCache[key]?.let { return Result.success(it) }
+        return fetch("$BASE/emu/${encode(key)}")
+            .onSuccess { emuCache[key] = it }
+    }
 
     private fun encode(value: String): String =
         URLEncoder.encode(value.trim(), "UTF-8").replace("+", "%20")
