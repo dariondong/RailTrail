@@ -864,7 +864,7 @@ private fun NearbySection(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            "${fmtClock(r.dep)} 开 · ${st.name} · ${TRAIN_CLASS_NAMES[r.t.cls] ?: "旅客列车"}",
+                                            "${fmtClock(cst(r.dep).minutes)} 开 · ${st.name} · ${TRAIN_CLASS_NAMES[r.t.cls] ?: "旅客列车"}",
                                             color = ui.muted,
                                             fontSize = 10.sp,
                                             maxLines = 1,
@@ -876,7 +876,7 @@ private fun NearbySection(
                                             Text("距发车", color = ui.muted, fontSize = 9.sp)
                                             Text(countdownClock(r.dep - now), color = ui.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                         } else {
-                                            Text(fmtClock(r.dep), color = ui.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                            Text(fmtClock(cst(r.dep).minutes), color = ui.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                             Text(dayLabel(r.dep, c.dayNum), color = ui.muted, fontSize = 10.sp)
                                         }
                                     }

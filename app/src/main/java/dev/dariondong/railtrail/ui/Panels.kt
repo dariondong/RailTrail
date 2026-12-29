@@ -9,6 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -240,24 +244,48 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     )
                 }
             }
+            val scrub: (Float, Int) -> Unit = { x, width ->
+                if (width > 0) {
+                    val f = (x / width).coerceIn(0f, 1f)
+                    val minute = t.start + (t.end - t.start) * f
+                    vm.setTime(dayStartMs(day) + (minute * 60000.0).toLong(), keepPlaying = false)
+                }
+            }
             Box(
                 Modifier
-                    .padding(start = 14.dp, end = 14.dp, top = 10.dp)
+                    .padding(start = 14.dp, end = 14.dp, top = 4.dp)
                     .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(ui.input)
+                    .height(24.dp)
+                    .pointerInput(t, day) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            scrub(down.position.x, size.width)
+                            drag(down.id) { change ->
+                                scrub(change.position.x, size.width)
+                                change.consume()
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.CenterStart,
             ) {
                 Box(
                     Modifier
-                        .fillMaxWidth(frac.toFloat())
-                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .height(5.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(ui.accent)
-                )
+                        .background(ui.input)
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(frac.toFloat())
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(ui.accent)
+                    )
+                }
             }
             Row(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -266,6 +294,14 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     fontSize = 10.sp,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "${(frac * 100).roundToInt()}%",
+                    color = ui.accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 )
                 Text(
                     "${S(t.n - 1)} ${fmtClock(t.arr[t.n - 1].toDouble())}${plusDayMark(t.arr[t.n - 1])}",
