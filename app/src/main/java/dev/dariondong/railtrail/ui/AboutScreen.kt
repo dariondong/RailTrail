@@ -202,6 +202,7 @@ private fun AboutText(text: String, ui: UiColors, muted: Boolean = false) {
 
 @Composable
 private fun AboutLinkRow(title: String, value: String, url: String, ui: UiColors) {
+    val uri = LocalUriHandler.current
     Row(
         Modifier
             .fillMaxWidth()
