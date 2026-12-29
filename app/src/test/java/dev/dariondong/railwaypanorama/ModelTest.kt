@@ -16,7 +16,10 @@ import java.io.File
 import java.io.FileInputStream
 
 class ModelTest {
-    private val dataDir = File("src/main/assets/data")
+    private val dataDir: File = listOf(
+        File("src/main/assets/data"),
+        File("app/src/main/assets/data"),
+    ).firstOrNull { it.isDirectory } ?: File("src/main/assets/data")
 
     private fun load(): Model {
         val open: (String) -> java.io.InputStream = { name ->

@@ -1,0 +1,878 @@
+package dev.dariondong.railwaypanorama.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.dariondong.railwaypanorama.data.Leg
+import dev.dariondong.railwaypanorama.data.Model
+import dev.dariondong.railwaypanorama.data.Place
+import dev.dariondong.railwaypanorama.data.TransferOption
+import dev.dariondong.railwaypanorama.util.DAY
+import dev.dariondong.railwaypanorama.util.WEEKDAYS
+import dev.dariondong.railwaypanorama.util.cst
+import dev.dariondong.railwaypanorama.util.dateOfDayNum
+import dev.dariondong.railwaypanorama.util.dayStartMs
+import dev.dariondong.railwaypanorama.util.fmtClock
+import dev.dariondong.railwaypanorama.util.fmtDur
+import dev.dariondong.railwaypanorama.util.weekdayOfDayNum
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier) {
+    val m = vm.model ?: return
+    val t = vm.selectedTrain ?: return
+    val theme = vm.theme
+    val day = vm.selectedDay
+    val time = vm.timeMs
+    val rel = (time - dayStartMs(day)) / 60000.0
+    val leg = vm.selectedLeg
+    val st = m.state(t, rel)
+    val S = { k: Int -> m.stations[t.st[k]].name }
+
+    var cur = -1
+    var next = -1
+    var main = ""
+    var sub = ""
+    if (rel < t.start) {
+        val wait = t.start - rel
+        main = "未发车 · ${fmtClock(t.dep[0].toDouble())} 从 ${S(0)} 始发"
+        sub = if (wait < 1440 * 2) "距发车还有 ${fmtDur(wait)}" else "${dateOfDayNum(day)} 始发"
+        next = 0
+    } else if (rel > t.end) {
+        main = "已到达 ${S(t.n - 1)}"
+        sub = "${fmtClock(t.arr[t.n - 1].toDouble())} 到达，全程 ${fmtDur(t.end - t.start)}"
+        cur = t.n
+    } else {
+        var i = 0
+        while (i < t.n - 1 && t.arr[i + 1] <= rel) i++
+        if (rel <= t.dep[i] || i == t.n - 1) {
+            cur = i
+            next = i + 1
+            main = "停靠 ${S(i)}"
+            sub = when (i) {
+                0 -> "${fmtClock(t.dep[i].toDouble())} 发车"
+                t.n - 1 -> "${fmtClock(t.arr[i].toDouble())} 到达终点"
+                else -> "${fmtClock(t.arr[i].toDouble())} 到 · ${fmtClock(t.dep[i].toDouble())} 开（还有 ${max(0, kotlin.math.ceil(t.dep[i] - rel).toInt())} 分钟）"
+            }
+        } else {
+            cur = -1
+            next = i + 1
+            val spd = st?.let { (it.speed / 5).roundToInt() * 5 }
+            main = "运行中 · ${S(i)} → ${S(i + 1)}"
+            val left = if (t.dist[i + 1] >= 0 && st != null) max(0.0, (t.dist[i + 1] - st.d) / 1000) else null
+            val dirTxt = if (left != null) "距 ${S(i + 1)} ${if (left < 10) String.format("%.1f", left) else left.roundToInt().toString()} km" else "位置不可用"
+            val speedTxt = if (spd != null) "约 $spd km/h · " else ""
+            sub = "$speedTxt$dirTxt · ${fmtClock(t.arr[i + 1].toDouble())} 到达"
+        }
+    }
+
+    val frac = ((rel - t.start) / (t.end - t.start).takeIf { it != 0.0 } ?: 1.0).coerceIn(0.0, 1.0)
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = ui.cardSolid,
+        border = androidx.compose.foundation.BorderStroke(1.dp, ui.border),
+        shadowElevation = 10.dp,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)) {
+                if (leg != null && vm.od.from != null && vm.od.to != null) {
+                    Text(
+                        "‹ 返回「${vm.od.from!!.text} → ${vm.od.to!!.text}」查询结果",
+                        color = ui.accent,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .padding(bottom = 6.dp)
+                            .clickable { vm.openOdPanel() },
+                    )
+                }
+                PanelHeader(
+                    title = "${S(0)} → ${S(t.n - 1)}",
+                    ui = ui,
+                    onClose = { vm.clearSelection() },
+                    badge = { TrainBadge(t.code, t.cls, theme, ui, big = true) },
+                )
+                if (leg != null) {
+                    val L = m.leg(t, day, leg[0], leg[1])
+                    Text(
+                        "乘车区间：${S(leg[0])} ${fmtClock(t.dep[leg[0]].toDouble())} → ${S(leg[1])} ${fmtClock(t.arr[leg[1]].toDouble())} · ${fmtDur(L.dur)}${L.km?.let { " · ${it.roundToInt()} km" } ?: ""}",
+                        color = ui.accent2,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                val runsAll = t.days.count { it } == m.dates.size
+                MutedText(
+                    "${TRAIN_CLASS_NAMES[t.cls] ?: ""}${if (t.codes.contains('/')) " · 车次 ${t.codes}" else ""} · 全程 ${fmtDur(t.end - t.start)} · ${if (runsAll) "每日开行" else "非每日开行"}",
+                    ui, 12, Modifier.padding(top = 4.dp), 2,
+                )
+                Column(
+                    Modifier
+                        .padding(top = 8.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ui.input)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(main, color = ui.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(sub, color = ui.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 1.dp))
+                }
+                Box(
+                    Modifier
+                        .padding(top = 10.dp)
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(ui.input)
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(frac.toFloat())
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(ui.accent2)
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Text("${fmtClock(t.dep[0].toDouble())} ${S(0)}", color = ui.faint, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(ui.input)
+                            .clickable { vm.cycleDay() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text("${dateOfDayNum(day)} 始发 ▾", color = ui.muted, fontSize = 10.sp)
+                    }
+                    Text("${S(t.n - 1)} ${fmtClock(t.arr[t.n - 1].toDouble())}${plusDayMark(t.arr[t.n - 1])}", color = ui.faint, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                }
+                FlowRow(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SmallButton(
+                        text = if (leg != null) "▶ 回放乘车区间" else "▶ 回放全程",
+                        onClick = { vm.startPlayback() },
+                        ui = ui,
+                        primary = true,
+                    )
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, ui.border, RoundedCornerShape(8.dp))
+                    ) {
+                        for (s in listOf(60, 240, 900)) {
+                            Box(
+                                Modifier
+                                    .background(if (vm.playbackSpeed == s) ui.active else Color.Transparent)
+                                    .clickable { vm.setPlaybackSpeed(s) }
+                                    .padding(horizontal = 7.dp, vertical = 5.dp)
+                            ) {
+                                Text("${s}×", color = if (vm.playbackSpeed == s) ui.accent else ui.muted, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    SmallButton("跟随", { vm.toggleFollow() }, ui, selected = vm.follow)
+                    SmallButton("全程", { vm.stopFollowAndFit(t) }, ui)
+                }
+                if (!t.drawable) {
+                    PanelNote("该车次的车站在路网数据中定位不足，无法在地图上显示位置。", ui)
+                } else if (t.st.any { m.stations[it].flag != 1 }) {
+                    PanelNote("标“推算”的车站在 OpenStreetMap 中未找到，位置按运行时刻沿线推算。", ui)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(ui.cardSolid)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("#", color = ui.faint, fontSize = 10.sp, modifier = Modifier.width(22.dp))
+                Text("车站", color = ui.faint, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Text("到达", color = ui.faint, fontSize = 10.sp, modifier = Modifier.width(46.dp), textAlign = TextAlign.Center)
+                Text("发车", color = ui.faint, fontSize = 10.sp, modifier = Modifier.width(46.dp), textAlign = TextAlign.Center)
+                Text("停留", color = ui.faint, fontSize = 10.sp, modifier = Modifier.width(34.dp), textAlign = TextAlign.End)
+                Text("公里", color = ui.faint, fontSize = 10.sp, modifier = Modifier.width(42.dp), textAlign = TextAlign.End)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
+            val listState = rememberLazyListState()
+            LaunchedEffect(t, day, cur, next) {
+                val idx = when {
+                    cur in 0 until t.n -> cur
+                    next in 0 until t.n -> next
+                    else -> -1
+                }
+                if (idx >= 0) listState.animateScrollToItem(idx)
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+            ) {
+                items(t.n) { k ->
+                    val s = m.stations[t.st[k]]
+                    val isCur = k == cur
+                    val isNext = k == next
+                    val passed = rel > t.dep[k] && k != cur
+                    val inLeg = leg != null && k >= leg[0] && k <= leg[1]
+                    val rowBg = when {
+                        isCur -> ui.active
+                        leg != null && (k == leg[0] || k == leg[1]) -> Color(0x14FFE066)
+                        else -> Color.Transparent
+                    }
+                    val textColor = when {
+                        isNext -> ui.accent
+                        passed -> ui.rowPassed
+                        else -> ui.text
+                    }
+                    val km = if (t.dist[k] >= 0 && t.anchors.isNotEmpty()) ((t.dist[k] - t.dist[t.anchors[0]]) / 1000).roundToInt().toString() else ""
+                    val dwell = if (k > 0 && k < t.n - 1) "${t.dep[k] - t.arr[k]}′" else ""
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(rowBg)
+                            .clickable {
+                                val base = dayStartMs(day)
+                                val ms = base + (if (k == 0) t.dep[k] - 1 else t.arr[k]) * 60000L
+                                vm.setTime(ms)
+                                if (s.lon != null && s.lat != null) vm.flyTo(s.lon, s.lat, max(vm.camera.zoom, 9.0))
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("${k + 1}", color = ui.faint, fontSize = 11.sp, modifier = Modifier.width(22.dp))
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                s.name + if (s.flag == 2) " 推算" else if (s.flag == 0) " 无坐标" else "",
+                                color = if (s.flag != 1) ui.muted else textColor,
+                                fontSize = 12.sp,
+                                fontWeight = if (isCur) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (leg != null && k == leg[0]) Tag("上车", ui)
+                            if (leg != null && k == leg[1]) Tag("下车", ui)
+                        }
+                        Text(if (k == 0) "—" else fmtClock(t.arr[k].toDouble()) + plusDayMark(t.arr[k]), color = textColor, fontSize = 11.sp, modifier = Modifier.width(46.dp), textAlign = TextAlign.Center, maxLines = 1)
+                        Text(if (k == t.n - 1) "—" else fmtClock(t.dep[k].toDouble()) + plusDayMark(t.dep[k]), color = textColor, fontSize = 11.sp, modifier = Modifier.width(46.dp), textAlign = TextAlign.Center, maxLines = 1)
+                        Text(dwell, color = textColor, fontSize = 11.sp, modifier = Modifier.width(34.dp), textAlign = TextAlign.End)
+                        Text(km, color = textColor, fontSize = 11.sp, modifier = Modifier.width(42.dp), textAlign = TextAlign.End)
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border.copy(alpha = 0.5f)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tag(text: String, ui: UiColors) {
+    Box(
+        Modifier
+            .padding(start = 4.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(ui.accent2)
+            .padding(horizontal = 3.dp, vertical = 1.dp)
+    ) {
+        Text(text, color = Color(0xFF111111), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun StationPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier) {
+    val m = vm.model ?: return
+    val si = vm.selectedStation ?: return
+    val s = m.stations[si]
+    val theme = vm.theme
+    val now = vm.timeMs
+    val dayNum = cst(now).dayNum
+    val rows = remember(si, dayNum, m) { computeBoardRows(m, si, dayNum) }
+    val dayStr = dateOfDayNum(dayNum)
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = ui.cardSolid,
+        border = androidx.compose.foundation.BorderStroke(1.dp, ui.border),
+        shadowElevation = 10.dp,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)) {
+                PanelHeader("${s.name}站", ui, { vm.clearSelection() })
+                MutedText(
+                    listOfNotNull(
+                        s.city.takeIf { it.isNotEmpty() },
+                        if (s.tele.isNotEmpty()) "电报码 ${s.tele}" else null,
+                        "日均 ${s.rank} 趟停靠",
+                        if (s.flag == 2) "位置为推算" else null,
+                    ).joinToString(" · "),
+                    ui, 12, Modifier.padding(top = 4.dp),
+                )
+                MutedText("$dayStr 共 ${rows.size} 趟（点击车次查看）", ui, 12, Modifier.padding(top = 2.dp))
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallButton("从这里出发", { vm.odStartFromStation(si) }, ui)
+                    SmallButton("到这里", { vm.odEndAtStation(si) }, ui)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)) {
+                Text("车次", color = ui.faint, fontSize = 10.sp, modifier = Modifier.width(52.dp))
+                Text("始发 → 终到", color = ui.faint, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Text("到达", color = ui.faint, fontSize = 10.sp, modifier = Modifier.width(42.dp), textAlign = TextAlign.Center)
+                Text("发车", color = ui.faint, fontSize = 10.sp, modifier = Modifier.width(42.dp), textAlign = TextAlign.Center)
+                Text("状态", color = ui.faint, fontSize = 10.sp, modifier = Modifier.width(62.dp), textAlign = TextAlign.End)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+            ) {
+                if (rows.isEmpty()) {
+                    item { Box(Modifier.padding(16.dp)) { MutedText("当日没有经停车次", ui, 12) } }
+                }
+                itemsIndexed(rows, key = { i, r -> "$i-${r.t.code}-${r.k}" }) { _, r ->
+                    val t = r.t
+                    val gone = now > r.dep
+                    val at = now >= r.arr && now <= r.dep
+                    val status = when {
+                        gone -> if (r.k == t.n - 1) "已到达" else "已开"
+                        at -> "停靠中"
+                        else -> {
+                            val mins = ((r.arr - now) / 60000.0).roundToInt()
+                            if (mins <= 60) "$mins 分钟后${if (r.k == 0) "发车" else "到"}" else ""
+                        }
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (at) ui.active else Color.Transparent)
+                            .alpha(if (gone) 0.5f else 1f)
+                            .clickable { vm.selectTrain(t, r.day) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.width(52.dp)) { TrainBadge(t.code, t.cls, theme, ui) }
+                        Text(
+                            "${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name}",
+                            color = ui.muted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(if (r.k == 0) "始发" else fmtClock(t.arr[r.k].toDouble()), color = ui.text, fontSize = 11.sp, modifier = Modifier.width(42.dp), textAlign = TextAlign.Center, maxLines = 1)
+                        Text(if (r.k == t.n - 1) "终到" else fmtClock(t.dep[r.k].toDouble()), color = ui.text, fontSize = 11.sp, modifier = Modifier.width(42.dp), textAlign = TextAlign.Center, maxLines = 1)
+                        Text(status, color = ui.muted, fontSize = 10.sp, modifier = Modifier.width(62.dp), textAlign = TextAlign.End, maxLines = 1)
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border.copy(alpha = 0.5f)))
+                }
+            }
+        }
+    }
+}
+
+private fun fmtOdDate(day: Int, nowDay: Int): String {
+    val date = dateOfDayNum(day)
+    val mo = date.substring(5, 7).toInt()
+    val d = date.substring(8, 10).toInt()
+    val diff = day - nowDay
+    val rel = when (diff) {
+        0 -> "（今天）"
+        1 -> "（明天）"
+        2 -> "（后天）"
+        else -> ""
+    }
+    return "${mo}月${d}日 周${WEEKDAYS[weekdayOfDayNum(day)]}$rel"
+}
+
+private fun hmOf(ms: Long): String = fmtClock(cst(ms).minutes.toDouble())
+
+private fun plusDay(ms: Long, d0: Long): String {
+    val n = ((ms - d0) / DAY).toInt()
+    return if (n > 0) "+$n" else ""
+}
+
+private fun odFilterMatches(t: dev.dariondong.railwaypanorama.data.Train, filter: String): Boolean = when (filter) {
+    "all" -> true
+    "GC" -> t.cls == 'G' || t.cls == 'C'
+    "D" -> t.cls == 'D'
+    else -> t.cls != 'G' && t.cls != 'C' && t.cls != 'D'
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OdPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier) {
+    val m = vm.model ?: return
+    val od = vm.od
+    val theme = vm.theme
+    var picker by remember { mutableStateOf<Int?>(null) }
+    val nowDay = cst(vm.timeMs).dayNum
+    val day = od.day ?: nowDay
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = ui.cardSolid,
+        border = androidx.compose.foundation.BorderStroke(1.dp, ui.border),
+        shadowElevation = 10.dp,
+    ) {
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight()) {
+            item {
+                Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 6.dp)) {
+                    PanelHeader("站到站查询", ui, { vm.clearSelection() })
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PlaceField("出发", od.from?.text ?: "", "车站或城市，如 北京、bjn", ui) { picker = 0 }
+                            PlaceField("到达", od.to?.text ?: "", "车站或城市，如 上海虹桥", ui) { picker = 1 }
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier
+                                .height(68.dp)
+                                .width(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ui.input)
+                                .border(1.dp, ui.border, RoundedCornerShape(8.dp))
+                                .clickable { vm.swapOd() },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("⇅", color = ui.muted, fontSize = 18.sp) }
+                    }
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SmallButton("‹", { vm.setOdDay(day - 1) }, ui, height = 28.dp)
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(ui.input)
+                                .border(1.dp, ui.border, RoundedCornerShape(7.dp))
+                                .clickable {
+                                    val ld = java.time.LocalDate.ofEpochDay(day.toLong())
+                                    android.app.DatePickerDialog(
+                                        context,
+                                        { _, y, mo, dd -> vm.setOdDay(java.time.LocalDate.of(y, mo + 1, dd).toEpochDay().toInt()) },
+                                        ld.year, ld.monthValue - 1, ld.dayOfMonth
+                                    ).show()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) { Text(dateOfDayNum(day), color = ui.text, fontSize = 12.sp) }
+                        Spacer(Modifier.width(4.dp))
+                        SmallButton("›", { vm.setOdDay(day + 1) }, ui, height = 28.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            fmtOdDate(day, nowDay).substringAfter(" "),
+                            color = ui.muted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SmallButton("查询", { vm.runOd() }, ui, primary = true, height = 28.dp)
+                    }
+                    val directCount = od.direct?.size ?: 0
+                    if (directCount >= 2) {
+                        FlowRow(
+                            modifier = Modifier.padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            val filters = listOf("all" to "全部", "GC" to "高铁/城际", "D" to "动车", "P" to "普速")
+                            for ((k, n) in filters) {
+                                SmallButton(n, { vm.setOdFilter(k) }, ui, selected = od.filter == k, height = 26.dp)
+                            }
+                            val sorts = listOf("dep" to "发车早", "arr" to "到达早", "dur" to "历时短")
+                            for ((k, n) in sorts) {
+                                SmallButton(n, { vm.setOdSort(k) }, ui, selected = od.sort == k, height = 26.dp)
+                            }
+                        }
+                    }
+                }
+            }
+            if (od.loading) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("正在查询时刻…", color = ui.muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            val direct = od.direct
+            if (direct != null) {
+                val list = direct.filter { odFilterMatches(it.t, od.filter) }.let { l ->
+                    when (od.sort) {
+                        "arr" -> l.sortedWith(compareBy<Leg> { it.arr }.thenBy { it.dep })
+                        "dur" -> l.sortedWith(compareBy<Leg> { it.dur }.thenBy { it.dep })
+                        else -> l.sortedWith(compareBy<Leg> { it.dep }.thenBy { it.arr })
+                    }
+                }
+                val mapDay = m.mapDay(day)
+                val fastest = direct.minOfOrNull { it.dur } ?: 0.0
+                item {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text(
+                            "${od.from?.text ?: ""} → ${od.to?.text ?: ""} · ${fmtOdDate(day, nowDay)}",
+                            color = ui.text,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "直达 ${direct.size} 趟" + (if (list.size != direct.size) "，筛选后 ${list.size} 趟" else "") +
+                                (if (fastest > 0) "，最快 ${fmtDur(fastest)}" else "") +
+                                (if (!mapDay.exact) " · 按 ${m.dates[mapDay.idx].substring(5)}（同星期）推算" else ""),
+                            color = ui.muted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                        val goneCount = list.count { it.dep < vm.timeMs }
+                        if (goneCount > 0) {
+                            Text(
+                                "灰色的 $goneCount 趟在地图当前时间（${fmtClock(cst(vm.timeMs).minutes)}）已经开出",
+                                color = ui.faint,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
+                if (list.isEmpty()) {
+                    item { OdEmpty(if (direct.isEmpty()) "这一天没有直达车次。" else "没有符合筛选条件的车次。", ui) }
+                }
+                itemsIndexed(list) { _, leg -> OdLegRow(leg, day, vm.timeMs, theme, ui, m) { vm.pickOdLeg(leg) } }
+
+                if (od.xferShown) {
+                    item {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(ui.input)
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                "中转方案 · 换乘一次" + (od.xfer?.let { "（${it.size} 个）" } ?: ""),
+                                color = ui.muted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    val xs = od.xfer
+                    if (xs == null) {
+                        if (od.transferring) item { OdEmpty("正在计算中转方案…", ui) }
+                    } else if (xs.isEmpty()) {
+                        item { OdEmpty("没有找到换乘一次能到达的方案，可能需要换乘两次以上。", ui) }
+                    } else {
+                        itemsIndexed(xs) { _, o -> OdTransferRow(o, day, vm.timeMs, theme, ui, m) { vm.pickOdLeg(it) } }
+                    }
+                } else {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                            SmallButton("查看中转方案", { vm.showTransfers() }, ui)
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        "时刻来自 12306（${m.dates.first().substring(5)} ~ ${m.dates.last().substring(5)}），仅供参考；余票和票价请以 12306 为准。点车次可在地图上查看。",
+                        color = ui.faint,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            } else if (!od.loading) {
+                item {
+                    OdEmpty(
+                        "输入出发地和目的地。输入城市名（如“北京”）会查该城市的全部车站，输入车站名（如“北京南站”）只查这一站；支持拼音和简拼。",
+                        ui,
+                    )
+                }
+            }
+        }
+    }
+
+    if (picker != null) {
+        PlacePickerDialog(
+            title = if (picker == 0) "选择出发地" else "选择到达地",
+            vm = vm,
+            ui = ui,
+            onPick = { p ->
+                vm.setOdPlace(picker!!, p)
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+    }
+}
+
+@Composable
+private fun PlaceField(label: String, value: String, hint: String, ui: UiColors, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(ui.input)
+            .border(1.dp, ui.border, RoundedCornerShape(8.dp))
+            .clickable { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = ui.faint, fontSize = 11.sp, modifier = Modifier.width(40.dp).padding(start = 10.dp))
+        Text(
+            if (value.isEmpty()) hint else value,
+            color = if (value.isEmpty()) ui.faint else ui.text,
+            fontSize = 12.sp,
+            fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun OdEmpty(text: String, ui: UiColors) {
+    Text(text, color = ui.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(14.dp))
+}
+
+@Composable
+private fun OdLegRow(leg: Leg, baseDay: Int, now: Long, theme: RpTheme, ui: UiColors, model: Model, onClick: () -> Unit) {
+    val t = leg.t
+    val d0 = dayStartMs(baseDay)
+    val from = model.stations[t.st[leg.ka]].name
+    val to = model.stations[t.st[leg.kb]].name
+    val via = leg.kb - leg.ka - 1
+    val meta = listOfNotNull(
+        TRAIN_CLASS_NAMES[t.cls],
+        if (via > 0) "经停 $via 站" else "中途不停",
+        leg.km?.let { "${it.roundToInt()} km" },
+        if (t.codes.contains('/')) "车次 ${t.codes}" else null,
+        if (t.days.count { it } < t.days.size) "非每日开行" else null,
+    ).joinToString(" · ")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .alpha(if (leg.dep < now) 0.45f else 1f)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(56.dp)) { TrainBadge(t.code, t.cls, theme, ui) }
+            Column(Modifier.weight(1f)) {
+                Text(hmOf(leg.dep), color = ui.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(from, color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(fmtDur(leg.dur), color = ui.faint, fontSize = 10.sp, maxLines = 1)
+                Text("———→", color = ui.faint, fontSize = 10.sp, maxLines = 1)
+            }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Text(hmOf(leg.arr) + plusDay(leg.arr, d0), color = ui.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(to, color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text(meta, color = ui.faint, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 60.dp, top = 2.dp))
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border.copy(alpha = 0.6f)))
+}
+
+@Composable
+private fun OdTransferRow(o: TransferOption, baseDay: Int, now: Long, theme: RpTheme, ui: UiColors, model: Model, onClick: (Leg) -> Unit) {
+    val d0 = dayStartMs(baseDay)
+    val xName = model.stations[o.x].name
+    val yName = model.stations[o.y].name
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${hmOf(o.dep)} → ${hmOf(o.arr)}${plusDay(o.arr, d0)}",
+                color = ui.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Text("全程 ${fmtDur(o.dur)}", color = ui.muted, fontSize = 11.sp)
+        }
+        TransferLegRow(o.a, o.x, o.y, baseDay, now, theme, ui, model, onClick)
+        Text(
+            (if (o.x == o.y) "在 $xName 换乘" else "$xName 下车，换到同城的 $yName") + " · 间隔 ${fmtDur(o.wait)}",
+            color = ui.accent2,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(start = 72.dp, top = 1.dp, bottom = 1.dp, end = 12.dp),
+        )
+        TransferLegRow(o.b, o.x, o.y, baseDay, now, theme, ui, model, onClick)
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border.copy(alpha = 0.6f)))
+}
+
+@Composable
+private fun TransferLegRow(
+    leg: Leg,
+    x: Int,
+    y: Int,
+    baseDay: Int,
+    now: Long,
+    theme: RpTheme,
+    ui: UiColors,
+    model: Model,
+    onClick: (Leg) -> Unit,
+) {
+    val t = leg.t
+    val d0 = dayStartMs(baseDay)
+    val from = model.stations[t.st[leg.ka]].name
+    val to = model.stations[t.st[leg.kb]].name
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .alpha(if (leg.dep < now) 0.45f else 1f)
+            .clickable { onClick(leg) }
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TrainBadge(t.code, t.cls, theme, ui)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${hmOf(leg.dep)}${plusDay(leg.dep, d0)} $from → ${hmOf(leg.arr)}${plusDay(leg.arr, d0)} $to",
+                color = ui.text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                (TRAIN_CLASS_NAMES[t.cls] ?: "") + " · " + if (leg.ka + 1 < leg.kb + 1) "第 ${leg.ka + 1} 站上车、第 ${leg.kb + 1} 站下车" else "",
+                color = ui.faint,
+                fontSize = 10.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlacePickerDialog(title: String, vm: RailwayViewModel, ui: UiColors, onPick: (Place) -> Unit, onDismiss: () -> Unit) {
+    val m = vm.model ?: return
+    var query by remember { mutableStateOf("") }
+    val candidates = remember(query) { m.placeCandidates(query, 12) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(24.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = ui.cardSolid,
+            border = androidx.compose.foundation.BorderStroke(1.dp, ui.border),
+            shadowElevation = 12.dp,
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, color = ui.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(28.dp).clickable { onDismiss() }, contentAlignment = Alignment.Center) {
+                        Text("×", color = ui.muted, fontSize = 20.sp)
+                    }
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = ui.text, fontSize = 14.sp),
+                    cursorBrush = SolidColor(ui.accent),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Search),
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ui.input)
+                        .border(1.dp, ui.border, RoundedCornerShape(8.dp))
+                        .focusRequester(focus)
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (query.isEmpty()) Text("车站、城市或拼音首字母", color = ui.faint, fontSize = 13.sp)
+                            inner()
+                        }
+                    },
+                )
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp).padding(top = 6.dp)) {
+                    itemsIndexed(candidates, key = { i, p -> "${p.first.key}-$i" }) { _, (p, _) ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onPick(p) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp)
+                        ) {
+                            Text(p.text, color = ui.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            val desc = if (p.type == "city") {
+                                "全部 ${p.set.size} 个车站：" + p.set.take(5).joinToString("、") { m.stations[it].name } + (if (p.set.size > 5) "…" else "")
+                            } else {
+                                val s = m.stations[p.set.first()]
+                                listOfNotNull(s.city.ifEmpty { null }, s.tele.ifEmpty { null }, "日均 ${s.rank} 趟").joinToString(" · ")
+                            }
+                            Text(desc, color = ui.muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (candidates.isEmpty()) {
+                        item { Text("没有找到这个车站或城市", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(10.dp)) }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -109,6 +109,15 @@ data class Leg(
     val km: Double?,
 )
 
+data class BoardRow(
+    val t: Train,
+    val k: Int,
+    val day: Int,
+    val arr: Long,
+    val dep: Long,
+    val ref: Long,
+)
+
 data class TransferOption(
     val a: Leg,
     val b: Leg,

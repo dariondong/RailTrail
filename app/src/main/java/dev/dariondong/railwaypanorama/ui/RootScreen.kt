@@ -1,0 +1,863 @@
+package dev.dariondong.railwaypanorama.ui
+
+import android.app.Activity
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import dev.dariondong.railwaypanorama.data.Model
+import dev.dariondong.railwaypanorama.data.SearchItem
+import dev.dariondong.railwaypanorama.util.WEEKDAYS
+import dev.dariondong.railwaypanorama.util.cst
+import dev.dariondong.railwaypanorama.util.dateOfDayNum
+import dev.dariondong.railwaypanorama.util.dayNumOf
+import dev.dariondong.railwaypanorama.util.dayStartMs
+import dev.dariondong.railwaypanorama.util.fmtClock
+import dev.dariondong.railwaypanorama.util.fmtDur
+import java.text.NumberFormat
+import java.time.LocalDate
+import kotlin.math.abs
+
+private val SPEEDS = listOf(1, 10, 60, 300, 1200, 3600)
+
+private fun speedLabel(s: Int): String = when (s) {
+    1 -> "1×"
+    10 -> "10×"
+    60 -> "1分/秒"
+    300 -> "5分/秒"
+    1200 -> "20分/秒"
+    3600 -> "1时/秒"
+    else -> "${s}×"
+}
+
+private fun countFormat(n: Int): String = NumberFormat.getIntegerInstance().format(n)
+
+@Composable
+fun RootScreen(vm: RailwayViewModel) {
+    val ui = uiColors(vm.theme)
+    val view = LocalView.current
+    DisposableEffect(vm.theme) {
+        val window = (view.context as? Activity)?.window
+        if (window != null) {
+            val c = WindowCompat.getInsetsController(window, view)
+            c.isAppearanceLightStatusBars = vm.theme == RpTheme.LIGHT
+            c.isAppearanceLightNavigationBars = vm.theme == RpTheme.LIGHT
+        }
+        onDispose { }
+    }
+    var showAbout by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = vm.selectedTrain != null || vm.selectedStation != null || vm.od.open) {
+        vm.clearSelection()
+    }
+
+    Box(Modifier.fillMaxSize().background(ui.background)) {
+        MapView(vm, Modifier.fillMaxSize())
+
+        if (vm.loading) {
+            LoadingScreen(vm, ui)
+        } else if (vm.error != null) {
+            ErrorScreen(vm, ui)
+        } else {
+            Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val compact = maxWidth < 720.dp
+                    val maxH = maxHeight
+
+                    StatsCard(
+                        vm = vm,
+                        ui = ui,
+                        compact = compact,
+                        onAbout = { showAbout = true },
+                        modifier = if (compact) {
+                            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 154.dp)
+                        } else {
+                            Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp).width(252.dp)
+                        },
+                    )
+
+                    val kind = when {
+                        vm.selectedTrain != null -> 1
+                        vm.selectedStation != null -> 2
+                        vm.od.open -> 3
+                        else -> 0
+                    }
+                    if (kind != 0) {
+                        val panelModifier: Modifier = if (compact) {
+                            if (kind == 3) {
+                                val h = (maxH - 264.dp).coerceAtLeast(240.dp)
+                                Modifier.align(Alignment.TopStart).padding(start = 8.dp, end = 8.dp, top = 112.dp).fillMaxWidth().height(h)
+                            } else {
+                                Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 146.dp).fillMaxWidth().heightIn(max = maxH * 0.46f)
+                            }
+                        } else {
+                            if (kind == 3) {
+                                Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 112.dp).width(420.dp).height((maxH - 260.dp).coerceAtLeast(300.dp))
+                            } else {
+                                Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 112.dp).width(380.dp).heightIn(max = (maxH - 260.dp).coerceAtLeast(300.dp))
+                            }
+                        }
+                        when (kind) {
+                            1 -> TrainPanel(vm, ui, panelModifier)
+                            2 -> StationPanel(vm, ui, panelModifier)
+                            3 -> OdPanel(vm, ui, panelModifier)
+                        }
+                    }
+
+                    TimeBar(
+                        vm = vm,
+                        ui = ui,
+                        compact = compact,
+                        modifier = if (compact) {
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+                        } else {
+                            Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp).widthIn(max = 980.dp).fillMaxWidth()
+                        },
+                    )
+
+                    TopBar(
+                        vm = vm,
+                        ui = ui,
+                        compact = compact,
+                        modifier = if (compact) {
+                            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+                        } else {
+                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 16.dp).width(404.dp)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAbout) {
+        AboutDialog(vm, ui) { showAbout = false }
+    }
+}
+
+@Composable
+private fun LoadingScreen(vm: RailwayViewModel, ui: UiColors) {
+    Box(Modifier.fillMaxSize().background(ui.background), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            AppLogo(64.dp, ui)
+            Spacer(Modifier.height(14.dp))
+            Text("中国铁路全景", color = ui.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(18.dp))
+            CircularProgressIndicator(color = ui.accent, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(vm.loadingText, color = ui.muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun ErrorScreen(vm: RailwayViewModel, ui: UiColors) {
+    Box(Modifier.fillMaxSize().background(ui.background).padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("数据加载失败", color = ui.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text(vm.error ?: "未知错误", color = ui.muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun AppLogo(size: Dp, ui: UiColors) {
+    Canvas(Modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(ui.logoBg)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = w * 0.075f
+        val p1 = Path().apply {
+            moveTo(w * 0.16f, h * 0.72f)
+            cubicTo(w * 0.38f, h * 0.46f, w * 0.56f, h * 0.42f, w * 0.84f, h * 0.30f)
+        }
+        drawPath(p1, Color(ui.railHsr), style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        val p2 = Path().apply {
+            moveTo(w * 0.16f, h * 0.84f)
+            cubicTo(w * 0.42f, h * 0.66f, w * 0.62f, h * 0.62f, w * 0.84f, h * 0.50f)
+        }
+        drawPath(p2, Color(ui.muted).copy(alpha = 0.6f), style = Stroke(width = stroke * 0.6f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        drawCircle(Color(0xFFFF4D4F), radius = w * 0.105f, center = Offset(w * 0.58f, h * 0.42f))
+    }
+}
+
+@Composable
+private fun TopBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifier: Modifier = Modifier) {
+    val m = vm.model ?: return
+    var query by rememberSaveable { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
+    val meta = m.meta
+    val range = "${meta.dates.first().substring(5).replace('-', '/')}–${meta.dates.last().substring(5).replace('-', '/')}"
+    val badge = "${countFormat(m.trains.size)} 个车次 · 时刻 $range"
+    val results = if (query.isNotBlank()) vm.searchAll(query) else emptyList()
+
+    Column(modifier) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = ui.card,
+            border = BorderStroke(1.dp, ui.border),
+            shadowElevation = 8.dp,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppLogo(if (compact) 28.dp else 34.dp, ui)
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("中国铁路全景", color = ui.text, fontSize = if (compact) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(badge, color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SearchBox(
+                        vm = vm,
+                        ui = ui,
+                        query = query,
+                        onQueryChange = { query = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    SmallButton(
+                        text = "站到站",
+                        onClick = {
+                            query = ""
+                            focusManager.clearFocus()
+                            vm.openOdPanel()
+                        },
+                        ui = ui,
+                        height = 34.dp,
+                    )
+                }
+            }
+        }
+        if (query.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = ui.cardSolid,
+                border = BorderStroke(1.dp, ui.border),
+                shadowElevation = 10.dp,
+            ) {
+                if (results.isEmpty()) {
+                    Text("没有找到匹配的车次或车站", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(14.dp))
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                    ) {
+                        itemsIndexed(results) { idx, item ->
+                            val type = when (item) {
+                                is SearchItem.SearchTrain -> "车次"
+                                is SearchItem.SearchStation -> "车站"
+                                is SearchItem.SearchOd -> "站到站"
+                            }
+                            val prevType = results.getOrNull(idx - 1)?.let {
+                                when (it) {
+                                    is SearchItem.SearchTrain -> "车次"
+                                    is SearchItem.SearchStation -> "车站"
+                                    is SearchItem.SearchOd -> "站到站"
+                                }
+                            }
+                            Column(Modifier.fillMaxWidth()) {
+                                if (type != prevType) {
+                                    Text(type, color = ui.faint, fontSize = 10.sp, modifier = Modifier.padding(start = 10.dp, top = 6.dp, bottom = 2.dp))
+                                }
+                                SearchResultRow(item, vm, m, ui) {
+                                    focusManager.clearFocus()
+                                    when (item) {
+                                        is SearchItem.SearchTrain -> {
+                                            vm.selectTrain(item.t)
+                                            query = item.t.code
+                                        }
+                                        is SearchItem.SearchStation -> {
+                                            vm.selectStation(item.s.i)
+                                            query = item.s.name
+                                        }
+                                        is SearchItem.SearchOd -> {
+                                            query = ""
+                                            vm.openOdPanel()
+                                            vm.setOdPlace(0, item.a)
+                                            vm.setOdPlace(1, item.b)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchBox(vm: RailwayViewModel, ui: UiColors, query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        textStyle = TextStyle(color = ui.text, fontSize = 13.sp),
+        cursorBrush = SolidColor(ui.accent),
+        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+        modifier = modifier,
+        decorationBox = { inner ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(ui.input)
+                    .border(1.dp, ui.border, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = ui.muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text("车次、车站，或“北京到上海”", color = ui.faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    inner()
+                }
+                if (query.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .clickable { onQueryChange("") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "清除", tint = ui.muted, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SearchResultRow(item: SearchItem, vm: RailwayViewModel, m: Model, ui: UiColors, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (item) {
+            is SearchItem.SearchTrain -> {
+                val t = item.t
+                TrainBadge(t.code, t.cls, vm.theme, ui)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name}",
+                        color = ui.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${fmtClock(t.dep[0].toDouble())} 开 · ${fmtClock(t.arr[t.n - 1].toDouble())}${plusDayMark(t.arr[t.n - 1])} 到 · 全程 ${fmtDur(t.end - t.start)}",
+                        color = ui.muted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(if (item.todayRuns) "今日开行" else "今日不开", color = ui.muted, fontSize = 10.sp)
+            }
+            is SearchItem.SearchStation -> {
+                val s = item.s
+                Column(Modifier.weight(1f)) {
+                    Text(s.name, color = ui.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        listOfNotNull(
+                            s.city.ifEmpty { null },
+                            s.tele.ifEmpty { null },
+                            if (s.flag == 2) "位置为推算" else if (s.flag == 0) "无坐标" else null,
+                        ).joinToString(" · "),
+                        color = ui.muted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text("日均 ${s.rank} 趟", color = ui.muted, fontSize = 10.sp)
+            }
+            is SearchItem.SearchOd -> {
+                Column(Modifier.weight(1f)) {
+                    Text("${item.a.text} → ${item.b.text}", color = ui.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("两地之间的直达车次和中转方案", color = ui.muted, fontSize = 11.sp)
+                }
+                Text("站到站", color = ui.accent, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsCard(vm: RailwayViewModel, ui: UiColors, compact: Boolean, onAbout: () -> Unit, modifier: Modifier = Modifier) {
+    val m = vm.model ?: return
+    val version = vm.frameVersion
+    val counts = vm.frame.counts
+    val total = vm.frame.n
+    val theme = vm.theme
+    val expanded = !compact || vm.statsExpanded
+    val classes = remember(m) { Model.CLASS_ORDER.filter { c -> m.trains.any { it.cls == c } }.toList() }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = ui.cardSolid,
+        border = BorderStroke(1.dp, ui.border),
+        shadowElevation = 8.dp,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.clickable(enabled = compact) { vm.statsExpanded = !vm.statsExpanded },
+            ) {
+                Text(countFormat(total), color = ui.text, fontSize = if (compact) 18.sp else 26.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Spacer(Modifier.width(5.dp))
+                Text("列在途", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 2.dp))
+                if (compact) {
+                    Spacer(Modifier.weight(1f))
+                    Text(if (expanded) "收起 ▴" else "图例 ▾", color = ui.accent, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp, bottom = 2.dp))
+                }
+            }
+            if (expanded) {
+                Spacer(Modifier.height(4.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    for (row in classes.chunked(2)) {
+                        Row(Modifier.fillMaxWidth()) {
+                            for (c in row) {
+                                ClassFilterRow(
+                                    c = c,
+                                    count = counts[Model.classIndex(c)],
+                                    on = vm.filters[Model.classIndex(c)],
+                                    theme = theme,
+                                    ui = ui,
+                                    modifier = Modifier.weight(1f),
+                                    onToggle = { vm.toggleFilter(c) },
+                                    onSolo = { vm.soloFilter(c) },
+                                )
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                Box(Modifier.padding(vertical = 7.dp).fillMaxWidth().height(1.dp).background(ui.border))
+                if (vm.traffic) {
+                    Text("线路日均通过列车（双向合计）", color = ui.muted, fontSize = 11.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))) {
+                        val C = if (theme == RpTheme.DARK) DARK_MAP_COLORS else LIGHT_MAP_COLORS
+                        for (i in 0 until 6) {
+                            Box(Modifier.weight(1f).fillMaxHeight().background(Color(C.traffic[i])))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        for (t in listOf("0", "40", "200", "400+")) Text(t, color = ui.faint, fontSize = 10.sp)
+                    }
+                } else {
+                    val C = if (theme == RpTheme.DARK) DARK_MAP_COLORS else LIGHT_MAP_COLORS
+                    val rows = listOf(0 to "高速铁路", 1 to "快速/城际铁路", 2 to "普速干线", 3 to "普速支线/货运线")
+                    for ((cls, name) in rows) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                            Box(Modifier.width(26.dp).height(if (cls < 2) 3.dp else 2.dp).clip(RoundedCornerShape(2.dp)).background(Color(C.rail[cls])))
+                            Spacer(Modifier.width(8.dp))
+                            Text(name, color = ui.muted, fontSize = 11.sp)
+                        }
+                    }
+                }
+                Box(Modifier.padding(vertical = 7.dp).fillMaxWidth().height(1.dp).background(ui.border))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("按车流量着色线路", color = ui.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = vm.traffic,
+                        onCheckedChange = { vm.toggleTraffic() },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = ui.accent,
+                            checkedTrackColor = ui.active,
+                            uncheckedThumbColor = ui.faint,
+                            uncheckedTrackColor = ui.input,
+                            uncheckedBorderColor = ui.border,
+                        ),
+                        modifier = Modifier.height(28.dp),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("显示车次号", color = ui.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = vm.labels,
+                        onCheckedChange = { vm.toggleLabels() },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = ui.accent,
+                            checkedTrackColor = ui.active,
+                            uncheckedThumbColor = ui.faint,
+                            uncheckedTrackColor = ui.input,
+                            uncheckedBorderColor = ui.border,
+                        ),
+                        modifier = Modifier.height(28.dp),
+                    )
+                }
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        if (theme == RpTheme.DARK) "切换浅色主题" else "切换深色主题",
+                        color = ui.accent,
+                        fontSize = 11.sp,
+                        modifier = Modifier.clickable { vm.toggleTheme() },
+                    )
+                    Text("关于数据", color = ui.accent, fontSize = 11.sp, modifier = Modifier.clickable { onAbout() })
+                }
+            }
+            if (version == -1) Spacer(Modifier.height(0.dp))
+        }
+    }
+}
+
+@Composable
+private fun ClassFilterRow(
+    c: Char,
+    count: Int,
+    on: Boolean,
+    theme: RpTheme,
+    ui: UiColors,
+    modifier: Modifier = Modifier,
+    onToggle: () -> Unit,
+    onSolo: () -> Unit,
+) {
+    Row(
+        modifier
+            .alpha(if (on) 1f else 0.35f)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable { onToggle() }
+            .padding(vertical = 3.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(Color(trainColor(c, theme))))
+        Spacer(Modifier.width(5.dp))
+        Text(if (c == 'O') "普客" else "$c ${TRAIN_CLASS_SHORT[c] ?: ""}", color = ui.text, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f))
+        Text(countFormat(count), color = ui.muted, fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifier: Modifier = Modifier) {
+    val c = cst(vm.timeMs)
+    val dayNum = c.dayNum
+    val context = LocalContext.current
+    val liveNow = vm.live && vm.playing && abs(vm.timeMs - System.currentTimeMillis()) < 5000
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = ui.cardSolid,
+        border = BorderStroke(1.dp, ui.border),
+        shadowElevation = 10.dp,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!compact) {
+                    CircleButton("‹‹", ui, onClick = { vm.stepTime(-3600_000L) })
+                    Spacer(Modifier.width(6.dp))
+                }
+                PlayButton(vm, ui)
+                if (!compact) {
+                    Spacer(Modifier.width(6.dp))
+                    CircleButton("››", ui, onClick = { vm.stepTime(3600_000L) })
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        fmtClock(c.minutes, true),
+                        color = ui.text,
+                        fontSize = if (compact) 19.sp else 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.clickable {
+                            val minutes = c.minutes.toInt()
+                            val dlg = TimePickerDialog(
+                                context,
+                                { _, h, m -> vm.setTime(dayStartMs(c.dayNum) + (h * 60 + m) * 60000L) },
+                                minutes / 60, minutes % 60, true
+                            )
+                            dlg.show()
+                        },
+                    )
+                    Text(
+                        "${dateOfDayNum(dayNum)} 周${WEEKDAYS[c.weekday]}",
+                        color = ui.muted,
+                        fontSize = if (compact) 10.sp else 12.sp,
+                        maxLines = 1,
+                        modifier = Modifier.clickable {
+                            val ld = LocalDate.ofEpochDay(dayNum.toLong())
+                            DatePickerDialog(
+                                context,
+                                { _, y, mo, dd ->
+                                    val newDay = LocalDate.of(y, mo + 1, dd).toEpochDay().toInt()
+                                    vm.setTime(dayStartMs(newDay) + c.minutes * 60000L)
+                                },
+                                ld.year, ld.monthValue - 1, ld.dayOfMonth
+                            ).show()
+                        },
+                    )
+                }
+                OutlinePill(
+                    if (liveNow) "● 实时" else "回到现在",
+                    { vm.goLive() },
+                    ui,
+                    color = if (liveNow) ui.ok else ui.muted,
+                )
+                if (!compact) {
+                    Spacer(Modifier.width(8.dp))
+                    SpeedRow(vm, ui, compact = false)
+                    Spacer(Modifier.width(8.dp))
+                    SmallButton("日期", {
+                        val ld = LocalDate.ofEpochDay(dayNum.toLong())
+                        DatePickerDialog(
+                            context,
+                            { _, y, mo, dd ->
+                                val newDay = LocalDate.of(y, mo + 1, dd).toEpochDay().toInt()
+                                vm.setTime(dayStartMs(newDay) + c.minutes * 60000L)
+                            },
+                            ld.year, ld.monthValue - 1, ld.dayOfMonth
+                        ).show()
+                    }, ui)
+                    SmallButton("时间", {
+                        val minutes = c.minutes.toInt()
+                        TimePickerDialog(
+                            context,
+                            { _, h, m -> vm.setTime(dayStartMs(c.dayNum) + (h * 60 + m) * 60000L) },
+                            minutes / 60, minutes % 60, true
+                        ).show()
+                    }, ui)
+                }
+            }
+            if (compact) {
+                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SpeedRow(vm, ui, compact = true)
+                }
+            }
+            Slider(
+                value = c.minutes.toFloat(),
+                onValueChange = { v -> vm.setTime(dayStartMs(dayNum) + v.toDouble() * 60000.0) },
+                valueRange = 0f..1440f,
+                colors = SliderDefaults.colors(
+                    thumbColor = ui.accent,
+                    activeTrackColor = ui.accent,
+                    inactiveTrackColor = ui.input,
+                    activeTickColor = ui.accent,
+                    inactiveTickColor = ui.faint,
+                ),
+                modifier = Modifier.fillMaxWidth().height(32.dp),
+            )
+            if (!compact) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (t in listOf("0:00", "6:00", "12:00", "18:00", "24:00")) Text(t, color = ui.faint, fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayButton(vm: RailwayViewModel, ui: UiColors) {
+    val onAccent = if (ui.background.luminance() < 0.5f) Color(0xFF06121F) else Color.White
+    Box(
+        Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(ui.accent)
+            .clickable { vm.togglePlay() },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (vm.playing) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(4.dp).height(15.dp).clip(RoundedCornerShape(1.dp)).background(onAccent))
+                Box(Modifier.width(4.dp).height(15.dp).clip(RoundedCornerShape(1.dp)).background(onAccent))
+            }
+        } else {
+            Icon(
+                Icons.Filled.PlayArrow,
+                contentDescription = "播放",
+                tint = onAccent,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CircleButton(text: String, ui: UiColors, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(ui.input)
+            .border(1.dp, ui.border, CircleShape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = ui.text, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun SpeedRow(vm: RailwayViewModel, ui: UiColors, compact: Boolean) {
+    val extra = vm.speed !in SPEEDS
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(ui.input)
+            .then(if (compact) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (s in SPEEDS) {
+            SpeedChip(speedLabel(s), vm.speed == s, ui) { vm.setSpeed(s) }
+        }
+        if (extra) SpeedChip("${vm.speed}×", true, ui) { }
+    }
+}
+
+@Composable
+private fun SpeedChip(label: String, selected: Boolean, ui: UiColors, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) ui.active else Color.Transparent)
+            .clickable { onClick() }
+            .padding(horizontal = 7.dp, vertical = 4.dp)
+    ) {
+        Text(label, color = if (selected) ui.accent else ui.muted, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AboutDialog(vm: RailwayViewModel, ui: UiColors, onDismiss: () -> Unit) {
+    val m = vm.model ?: return
+    val meta = m.meta
+    val generated = runCatching {
+        java.time.Instant.parse(meta.generatedAt)
+            .atZone(java.time.ZoneId.of("Asia/Shanghai"))
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+    }.getOrElse { meta.generatedAt.take(16).replace('T', ' ') }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭", color = ui.accent) } },
+        title = { Text("关于数据", color = ui.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        containerColor = ui.cardSolid,
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                AboutHeading("数据范围", ui)
+                Text(
+                    "时刻表日期：${meta.dates.first()} ~ ${meta.dates.last()}（共 ${meta.dates.size} 天）；车次 ${countFormat(m.trains.size)} 个，其中可在地图上定位 ${countFormat(meta.counts.drawable)} 个；车站 ${countFormat(m.stations.size)} 个。\n数据生成于 $generated（北京时间）。" +
+                        (meta.osmBase?.let { "路网数据时间 ${it.take(10)}。" } ?: ""),
+                    color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
+                )
+                Text("选择范围之外的日期时，按“同星期几”的时刻推算。", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                AboutHeading("列车位置是怎么算的", ui)
+                Text(
+                    "位置按图定时刻表推算，不是实时 GPS：两站之间沿铁路线的径路插值，并考虑起步加速和进站减速；晚点、停运、临时调整不会反映出来。",
+                    color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
+                )
+                AboutHeading("数据来源", ui)
+                Text(
+                    "• 铁路线与车站位置：© OpenStreetMap 贡献者（ODbL）\n• 车次与时刻：中国铁路 12306 公开查询接口\n• 底图：cn-atlas（省界）、Natural Earth（陆地、河湖）、南海断续线",
+                    color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
+                )
+                AboutHeading("功能", ui)
+                Text(
+                    "在地图上查看任意时刻全部旅客列车；拖动时间轴或选择日期时间，查看过去/未来某一时刻的列车分布，支持 1×～3600× 快进播放；搜索车次、车站（支持拼音首字母），查看经停站时刻、当前状态并回放全程；点击车站查看当日经停车次；站到站查询直达与换乘方案；按线路日均通过列车数着色，一眼看出繁忙干线。",
+                    color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
+                )
+                Text(
+                    "整个应用离线运行，不加载在线地图，也不发送任何个人数据。",
+                    color = ui.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun AboutHeading(text: String, ui: UiColors) {
+    Text(text, color = ui.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 3.dp))
+}

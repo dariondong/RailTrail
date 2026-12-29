@@ -1,0 +1,703 @@
+package dev.dariondong.railwaypanorama.ui
+
+import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.dariondong.railwaypanorama.data.Basemap
+import dev.dariondong.railwaypanorama.data.BasemapLoader
+import dev.dariondong.railwaypanorama.data.DataLoader
+import dev.dariondong.railwaypanorama.data.Leg
+import dev.dariondong.railwaypanorama.data.Model
+import dev.dariondong.railwaypanorama.data.Place
+import dev.dariondong.railwaypanorama.data.Train
+import dev.dariondong.railwaypanorama.data.TrainState
+import dev.dariondong.railwaypanorama.data.TransferOption
+import dev.dariondong.railwaypanorama.util.cst
+import dev.dariondong.railwaypanorama.util.dayStartMs
+import dev.dariondong.railwaypanorama.util.haversine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.log2
+import kotlin.math.max
+import kotlin.math.min
+
+class FrameData(initialCapacity: Int = 16000) {
+    var n = 0
+    var capacity = initialCapacity
+    var trains = arrayOfNulls<Train>(initialCapacity)
+    var days = IntArray(initialCapacity)
+    var rels = DoubleArray(initialCapacity)
+    var lons = DoubleArray(initialCapacity)
+    var lats = DoubleArray(initialCapacity)
+    var bearings = DoubleArray(initialCapacity)
+    var stateI = IntArray(initialCapacity)
+    var stateJ = IntArray(initialCapacity)
+    var moving = BooleanArray(initialCapacity)
+    var speeds = DoubleArray(initialCapacity)
+    var dists = DoubleArray(initialCapacity)
+    val counts = IntArray(10)
+
+    fun ensure(extra: Int) {
+        if (n + extra <= capacity) return
+        var cap = capacity
+        while (cap < n + extra) cap *= 2
+        trains = trains.copyOf(cap)
+        days = days.copyOf(cap)
+        rels = rels.copyOf(cap)
+        lons = lons.copyOf(cap)
+        lats = lats.copyOf(cap)
+        bearings = bearings.copyOf(cap)
+        stateI = stateI.copyOf(cap)
+        stateJ = stateJ.copyOf(cap)
+        moving = moving.copyOf(cap)
+        speeds = speeds.copyOf(cap)
+        dists = dists.copyOf(cap)
+        capacity = cap
+    }
+}
+
+data class OdState(
+    val open: Boolean = false,
+    val from: Place? = null,
+    val to: Place? = null,
+    val day: Int? = null,
+    val direct: List<Leg>? = null,
+    val xfer: List<TransferOption>? = null,
+    val xferShown: Boolean = false,
+    val filter: String = "all",
+    val sort: String = "dep",
+    val loading: Boolean = false,
+    val transferring: Boolean = false,
+)
+
+sealed interface SearchItem {
+    data class SearchTrain(val t: Train, val todayRuns: Boolean) : SearchItem
+    data class SearchStation(val s: dev.dariondong.railwaypanorama.data.Station) : SearchItem
+    data class SearchOd(val a: Place, val b: Place) : SearchItem
+}
+
+class RailwayViewModel(application: Application) : AndroidViewModel(application) {
+    private val prefs = application.getSharedPreferences("rp", 0)
+    private val density = application.resources.displayMetrics.density
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    var loading by mutableStateOf(true)
+    var loadingText by mutableStateOf("正在加载 12 MB 路网与时刻数据…")
+    var error by mutableStateOf<String?>(null)
+    var model by mutableStateOf<Model?>(null)
+    var basemap by mutableStateOf<Basemap?>(null)
+
+    var theme by mutableStateOf(if (prefs.getString("theme", "dark") == "light") RpTheme.LIGHT else RpTheme.DARK)
+    var traffic by mutableStateOf(false)
+    var labels by mutableStateOf(prefs.getBoolean("labels", true))
+    var filters by mutableStateOf(BooleanArray(10) { true })
+    var statsExpanded by mutableStateOf(false)
+
+    var camera by mutableStateOf(MapCamera())
+    var viewportW by mutableStateOf(0)
+    var viewportH by mutableStateOf(0)
+    private var initialFitDone = false
+
+    var timeMs by mutableStateOf(System.currentTimeMillis())
+    private var currentT = System.currentTimeMillis()
+    var playing by mutableStateOf(true)
+    var speed by mutableStateOf(1)
+    var live by mutableStateOf(true)
+    var follow by mutableStateOf(false)
+    var playbackSpeed by mutableStateOf(240)
+    var playbackOf by mutableStateOf<Train?>(null)
+
+    var selectedTrain by mutableStateOf<Train?>(null)
+    var selectedDay by mutableStateOf(0)
+    var selectedLeg by mutableStateOf<IntArray?>(null)
+    var selectedStation by mutableStateOf<Int?>(null)
+    var od by mutableStateOf(OdState())
+
+    var routeLons: DoubleArray = DoubleArray(0)
+    var routeLats: DoubleArray = DoubleArray(0)
+    var routeCum: DoubleArray = DoubleArray(0)
+    var routeVersion by mutableStateOf(0)
+
+    val frame = FrameData()
+    var frameVersion by mutableStateOf(0)
+    private var dirty = true
+    private var flyJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            try {
+                val app = getApplication<Application>()
+                val open: (String) -> java.io.InputStream = { name -> app.assets.open("data/$name") }
+                val m = withContext(Dispatchers.IO) {
+                    DataLoader.loadModel(open) { label ->
+                        mainHandler.post { loadingText = label }
+                    }
+                }
+                val b = withContext(Dispatchers.IO) { BasemapLoader.load(open) }
+                model = m
+                basemap = b
+                loading = false
+                tryInitialFit()
+                startTicker()
+            } catch (e: Exception) {
+                error = e.message ?: e.javaClass.simpleName
+                loading = false
+            }
+        }
+    }
+
+    private fun startTicker() {
+        viewModelScope.launch {
+            var lastTick = SystemClock.uptimeMillis()
+            var lastCompute = 0L
+            var lastUi = 0L
+            while (isActive) {
+                delay(30)
+                val up = SystemClock.uptimeMillis()
+                val dt = (up - lastTick).coerceAtMost(500L)
+                lastTick = up
+                val m = model ?: continue
+                if (playing) {
+                    currentT = if (live) System.currentTimeMillis() else currentT + (dt * speed)
+                    val pb = playbackOf
+                    if (pb != null && selectedTrain === pb) {
+                        val rel = (currentT - dayStartMs(selectedDay)) / 60000.0
+                        val leg = selectedLeg
+                        val endK = leg?.get(1) ?: (pb.n - 1)
+                        val endMin = if (leg != null) pb.arr[endK].toDouble() else pb.end
+                        if (rel > endMin + 0.5) {
+                            playing = false
+                            playbackOf = null
+                            toast("${pb.code} 已到达${if (leg == null) "终点 " else " "}${m.stations[pb.st[endK]].name}")
+                            dirty = true
+                        }
+                    }
+                    if (follow) {
+                        val t = selectedTrain
+                        if (t != null) {
+                            val rel = (currentT - dayStartMs(selectedDay)) / 60000.0
+                            val st = m.state(t, rel)
+                            if (st != null) camera = camera.copy(lon = st.lon, lat = st.lat)
+                        }
+                    }
+                }
+                if (playing && up - lastCompute >= 100) {
+                    compute(currentT)
+                    lastCompute = up
+                }
+                if (dirty) {
+                    compute(currentT)
+                    dirty = false
+                    lastCompute = up
+                }
+                if (up - lastUi >= 100) {
+                    timeMs = currentT
+                    lastUi = up
+                }
+            }
+        }
+    }
+
+    private fun compute(ms: Long) {
+        val m = model ?: return
+        val f = frame
+        f.n = 0
+        f.counts.fill(0)
+        val fl = filters
+        m.forEachActiveRun(ms, fl) { t, day, rel ->
+            val st = m.state(t, rel) ?: return@forEachActiveRun
+            f.ensure(1)
+            val i = f.n
+            f.trains[i] = t
+            f.days[i] = day
+            f.rels[i] = rel
+            f.lons[i] = st.lon
+            f.lats[i] = st.lat
+            f.bearings[i] = st.bearing
+            f.stateI[i] = st.i
+            f.stateJ[i] = st.j
+            f.moving[i] = st.moving
+            f.speeds[i] = st.speed
+            f.dists[i] = st.d
+            f.counts[Model.classIndex(t.cls)]++
+            f.n++
+        }
+        frameVersion++
+    }
+
+    // ---------------- camera ----------------
+    fun onViewport(w: Int, h: Int) {
+        if (w == viewportW && h == viewportH) return
+        viewportW = w
+        viewportH = h
+        tryInitialFit()
+    }
+
+    private fun tryInitialFit() {
+        if (initialFitDone || model == null || viewportW <= 0 || viewportH <= 0) return
+        initialFitDone = true
+        val w = viewportW
+        val h = viewportH
+        val compact = w < 720 * density
+        val cam = Projection.fitBounds(
+            73.5, 17.8, 135.0, 53.6, w, h,
+            padLeft = if (compact) 8 * density else 50 * density,
+            padTop = if (compact) 142 * density else 100 * density,
+            padRight = if (compact) 8 * density else 270 * density,
+            padBottom = if (compact) 170 * density else 140 * density,
+            maxZoom = 8.0,
+        )
+        if (cam != null) camera = cam
+    }
+
+    fun onMapGesture(centroid: Offset, pan: Offset, zoom: Float, w: Int, h: Int) {
+        flyJob?.cancel()
+        if (pan != Offset.Zero) follow = false
+        val old = camera
+        val ws = Projection.worldSize(old.zoom)
+        val cx = Projection.mercX(old.lon) * ws
+        val cy = Projection.mercY(old.lat) * ws
+        val wx = cx + (centroid.x - w / 2.0)
+        val wy = cy + (centroid.y - h / 2.0)
+        val newZoom = (old.zoom + ln(zoom.toDouble()) / ln(2.0)).coerceIn(Projection.MIN_ZOOM, Projection.MAX_ZOOM)
+        val nws = Projection.worldSize(newZoom)
+        val ncx = (wx - pan.x) - (centroid.x - w / 2.0)
+        val ncy = (wy - pan.y) - (centroid.y - h / 2.0)
+        camera = MapCamera(Projection.lonOf(ncx / nws), Projection.latOf(ncy / nws), newZoom)
+    }
+
+    fun flyTo(lon: Double, lat: Double, zoom: Double, durationMs: Long = 450) {
+        animateCamera(MapCamera(lon, lat, zoom.coerceIn(Projection.MIN_ZOOM, Projection.MAX_ZOOM)), durationMs)
+    }
+
+    private fun animateCamera(target: MapCamera, durationMs: Long) {
+        flyJob?.cancel()
+        val from = camera
+        if (from.lon == target.lon && from.lat == target.lat && from.zoom == target.zoom) return
+        flyJob = viewModelScope.launch {
+            val start = SystemClock.uptimeMillis()
+            while (isActive) {
+                val t = ((SystemClock.uptimeMillis() - start) / durationMs.toDouble()).coerceIn(0.0, 1.0)
+                val e = t * t * (3 - 2 * t)
+                camera = MapCamera(
+                    from.lon + (target.lon - from.lon) * e,
+                    from.lat + (target.lat - from.lat) * e,
+                    from.zoom + (target.zoom - from.zoom) * e,
+                )
+                if (t >= 1.0) break
+                delay(16)
+            }
+        }
+    }
+
+    private fun compact(): Boolean = viewportW < 720 * density
+
+    fun fitRoute(t: Train) {
+        val lons = routeLons
+        val lats = routeLats
+        if (lons.size < 2) return
+        var minLon = lons[0]
+        var maxLon = lons[0]
+        var minLat = lats[0]
+        var maxLat = lats[0]
+        for (i in lons.indices) {
+            if (lons[i] < minLon) minLon = lons[i]
+            if (lons[i] > maxLon) maxLon = lons[i]
+            if (lats[i] < minLat) minLat = lats[i]
+            if (lats[i] > maxLat) maxLat = lats[i]
+        }
+        val w = viewportW
+        val h = viewportH
+        if (w <= 0 || h <= 0) return
+        val cs = compact()
+        val cam = Projection.fitBounds(
+            minLon, minLat, maxLon, maxLat, w, h,
+            padLeft = if (cs) 16 * density else 420 * density,
+            padTop = if (cs) 150 * density else 80 * density,
+            padRight = if (cs) 16 * density else 280 * density,
+            padBottom = if (cs) min(380 * density, h * 0.5f) else 160 * density,
+            maxZoom = 10.0,
+        )
+        if (cam != null) animateCamera(cam, 600)
+    }
+
+    fun onMapTap(x: Float, y: Float, w: Int, h: Int, thresholdPx: Float) {
+        val m = model ?: return
+        val f = frame
+        var bestTrain = -1
+        var bestTrainD = thresholdPx * thresholdPx * 1.4f
+        for (i in 0 until f.n) {
+            val p = Projection.project(camera, w, h, f.lons[i], f.lats[i])
+            val dx = (p[0] - x).toFloat()
+            val dy = (p[1] - y).toFloat()
+            val d2 = dx * dx + dy * dy
+            if (d2 < bestTrainD) {
+                bestTrainD = d2
+                bestTrain = i
+            }
+        }
+        if (bestTrain >= 0) {
+            val t = f.trains[bestTrain] ?: return
+            selectTrain(t, f.days[bestTrain], null, fly = false)
+            return
+        }
+        var bestStation = -1
+        var bestStationD = thresholdPx * thresholdPx
+        for (s in m.stations) {
+            if (s.lon == null || s.lat == null || s.flag == 0) continue
+            val p = Projection.project(camera, w, h, s.lon, s.lat)
+            val dx = (p[0] - x).toFloat()
+            val dy = (p[1] - y).toFloat()
+            val d2 = dx * dx + dy * dy
+            if (d2 < bestStationD) {
+                bestStationD = d2
+                bestStation = s.i
+            }
+        }
+        if (bestStation >= 0) selectStation(bestStation, fly = false)
+    }
+
+    // ---------------- time ----------------
+    fun setTime(ms: Long, keepPlaying: Boolean = true) {
+        live = false
+        currentT = ms
+        timeMs = ms
+        if (!keepPlaying) playing = false
+        dirty = true
+    }
+
+    fun goLive() {
+        live = true
+        playing = true
+        speed = 1
+        currentT = System.currentTimeMillis()
+        timeMs = currentT
+        playbackOf = null
+        dirty = true
+    }
+
+    fun setSpeed(s: Int) {
+        speed = s
+        if (s != 1) live = false
+        playing = true
+        dirty = true
+    }
+
+    fun togglePlay() {
+        playing = !playing
+        if (playing && live) currentT = System.currentTimeMillis()
+        if (!playing) live = false
+        dirty = true
+    }
+
+    fun stepTime(deltaMs: Long) = setTime(currentT + deltaMs)
+
+    fun clearSelection() {
+        selectedTrain = null
+        selectedStation = null
+        follow = false
+        playbackOf = null
+        od = od.copy(open = false)
+        routeLons = DoubleArray(0)
+        routeLats = DoubleArray(0)
+        routeCum = DoubleArray(0)
+        routeVersion++
+        dirty = true
+    }
+
+    // ---------------- selection ----------------
+    fun selectTrain(t: Train, day: Int? = null, leg: IntArray? = null, fly: Boolean = true) {
+        val m = model ?: return
+        val d = day ?: m.pickRunDay(t, currentT)
+        selectedTrain = t
+        selectedDay = d
+        selectedLeg = leg
+        selectedStation = null
+        follow = false
+        playbackOf = null
+        od = od.copy(open = false)
+        val (lons, lats) = m.routeCoords(t)
+        routeLons = lons
+        routeLats = lats
+        val cum = DoubleArray(lons.size)
+        for (i in 1 until lons.size) {
+            cum[i] = cum[i - 1] + haversine(lons[i - 1], lats[i - 1], lons[i], lats[i])
+        }
+        routeCum = cum
+        routeVersion++
+        if (fly && t.drawable) {
+            val rel = (currentT - dayStartMs(d)) / 60000.0
+            val st = m.state(t, rel)
+            if (st != null) flyTo(st.lon, st.lat, max(camera.zoom, 7.0)) else fitRoute(t)
+        }
+        dirty = true
+    }
+
+    fun selectStation(i: Int, fly: Boolean = true) {
+        val m = model ?: return
+        val s = m.stations[i]
+        selectedStation = i
+        selectedTrain = null
+        selectedLeg = null
+        follow = false
+        playbackOf = null
+        od = od.copy(open = false)
+        routeLons = DoubleArray(0)
+        routeLats = DoubleArray(0)
+        routeCum = DoubleArray(0)
+        routeVersion++
+        if (fly && s.lon != null && s.lat != null) {
+            flyTo(s.lon, s.lat, max(camera.zoom, 9.0))
+        }
+        dirty = true
+    }
+
+    fun cycleDay() {
+        val m = model ?: return
+        val t = selectedTrain ?: return
+        val day = selectedDay
+        val cands = (-3..10).filter { it != 0 && m.runsOnDay(t, day + it) }.map { day + it }
+        val next = cands.firstOrNull { it > day } ?: cands.firstOrNull()
+        if (next == null) {
+            toast("没有其他开行日期")
+            return
+        }
+        selectedDay = next
+        dirty = true
+        toast("已切换到 ${dev.dariondong.railwaypanorama.util.dateOfDayNum(next)} 始发的 ${t.code}")
+    }
+
+    fun startPlayback() {
+        val t = selectedTrain ?: return
+        val m = model ?: return
+        if (!t.drawable) {
+            toast("该车次无法在地图上显示")
+            return
+        }
+        val leg = selectedLeg
+        playbackOf = t
+        follow = true
+        val start = if (leg != null) max(t.t0, t.dep[leg[0]].toDouble()) else t.t0
+        setTime(dayStartMs(selectedDay) + ((start - 1) * 60000L))
+        speed = playbackSpeed
+        playing = true
+        live = false
+        dirty = true
+        val st = m.state(t, start)
+        if (st != null) flyTo(st.lon, st.lat, max(camera.zoom, 8.0))
+        toast("回放 ${t.code}：${playbackSpeed} 倍速")
+    }
+
+    fun toggleFollow() {
+        follow = !follow
+        dirty = true
+    }
+
+    fun setPlaybackSpeed(s: Int) {
+        playbackSpeed = s
+        if (playbackOf != null) setSpeed(s)
+    }
+
+    fun stopFollowAndFit(t: Train) {
+        follow = false
+        fitRoute(t)
+        dirty = true
+    }
+
+    // ---------------- theme / filters ----------------
+    fun toggleTheme() {
+        theme = if (theme == RpTheme.DARK) RpTheme.LIGHT else RpTheme.DARK
+        prefs.edit().putString("theme", if (theme == RpTheme.LIGHT) "light" else "dark").apply()
+        frameVersion++
+    }
+
+    fun toggleTraffic() {
+        traffic = !traffic
+        frameVersion++
+    }
+
+    fun toggleLabels() {
+        labels = !labels
+        prefs.edit().putBoolean("labels", labels).apply()
+        frameVersion++
+    }
+
+    fun toggleFilter(c: Char) {
+        val idx = Model.classIndex(c)
+        val copy = filters.copyOf()
+        copy[idx] = !copy[idx]
+        filters = copy
+        dirty = true
+    }
+
+    fun soloFilter(c: Char) {
+        val copy = BooleanArray(10) { false }
+        copy[Model.classIndex(c)] = true
+        filters = copy
+        dirty = true
+    }
+
+    // ---------------- search ----------------
+    fun searchAll(q: String): List<SearchItem> {
+        val m = model ?: return emptyList()
+        val out = ArrayList<SearchItem>()
+        val Q = q.uppercase()
+        val today = cst(currentT).dayNum
+        val odm = Regex("^(.+?)\\s*(?:到|至|→|->|—|－|-|>|\\s)\\s*(.+)$").find(q)
+        if (odm != null) {
+            val a = m.resolvePlaceExact(odm.groupValues[1])
+            val b = m.resolvePlaceExact(odm.groupValues[2])
+            if (a != null && b != null && a.key != b.key) out.add(SearchItem.SearchOd(a, b))
+        }
+        if (Regex("^[A-Z]?\\d{0,5}$").matches(Q) && Q.isNotEmpty()) {
+            val hits = ArrayList<String>()
+            for (c in m.searchCodes) {
+                if (c == Q) hits.add(0, c) else if (c.startsWith(Q)) hits.add(c)
+                if (hits.size >= 40) break
+            }
+            for (c in hits.take(8)) {
+                for (t in m.trainByCode[c]!!.take(2)) {
+                    out.add(SearchItem.SearchTrain(t, m.runsOnDay(t, today)))
+                }
+            }
+        }
+        for ((s, _) in m.stationMatches(q).take(6)) out.add(SearchItem.SearchStation(s))
+        return out
+    }
+
+    // ---------------- OD ----------------
+    private fun odPlace(which: Int, p: Place) {
+        val cur = od
+        od = if (which == 0) cur.copy(from = p) else cur.copy(to = p)
+        if (od.from != null && od.to != null) runOd()
+    }
+
+    fun openOdPanel() {
+        selectedTrain = null
+        selectedStation = null
+        selectedLeg = null
+        follow = false
+        playbackOf = null
+        routeLons = DoubleArray(0)
+        routeLats = DoubleArray(0)
+        routeCum = DoubleArray(0)
+        routeVersion++
+        od = od.copy(open = true, day = od.day ?: cst(currentT).dayNum)
+        dirty = true
+    }
+
+    fun setOdPlace(which: Int, p: Place) = odPlace(which, p)
+
+    fun odStartFromStation(i: Int) {
+        val m = model ?: return
+        openOdPanel()
+        od = od.copy(from = m.stationPlace(i))
+        if (od.to != null) runOd()
+    }
+
+    fun odEndAtStation(i: Int) {
+        val m = model ?: return
+        openOdPanel()
+        od = od.copy(to = m.stationPlace(i))
+        if (od.from != null) runOd()
+    }
+
+    fun swapOd() {
+        val cur = od
+        od = cur.copy(from = cur.to, to = cur.from)
+        if (od.from != null && od.to != null) runOd()
+    }
+
+    fun setOdDay(day: Int) {
+        od = od.copy(day = day)
+        if (od.from != null && od.to != null) runOd()
+    }
+
+    fun setOdFilter(f: String) {
+        od = od.copy(filter = f)
+    }
+
+    fun setOdSort(s: String) {
+        od = od.copy(sort = s)
+    }
+
+    fun runOd() {
+        val m = model ?: return
+        val cur = od
+        val from = cur.from
+        val to = cur.to
+        val day = cur.day ?: cst(currentT).dayNum
+        if (from == null || to == null) {
+            toast(if (from == null) "请填写出发站" else "请填写到达站")
+            return
+        }
+        if (from.key == to.key) {
+            toast("出发地和目的地不能相同")
+            return
+        }
+        od = cur.copy(loading = true, direct = null, xfer = null, xferShown = false, transferring = false)
+        viewModelScope.launch {
+            val (direct, xfer) = withContext(Dispatchers.Default) {
+                val d = m.queryDirect(from.set, to.set, day)
+                val x = if (d.size < 3) m.transferOptions(from.set, to.set, day) else null
+                d to x
+            }
+            val now = od
+            if (now.from?.key == from.key && now.to?.key == to.key && now.day == day) {
+                od = now.copy(direct = direct, xfer = xfer, xferShown = xfer != null, loading = false)
+            }
+        }
+    }
+
+    fun showTransfers() {
+        val m = model ?: return
+        val cur = od
+        val from = cur.from ?: return
+        val to = cur.to ?: return
+        val day = cur.day ?: return
+        if (cur.xfer != null) {
+            od = cur.copy(xferShown = true)
+            return
+        }
+        od = cur.copy(transferring = true, xferShown = true)
+        viewModelScope.launch {
+            val x = withContext(Dispatchers.Default) { m.transferOptions(from.set, to.set, day) }
+            val now = od
+            if (now.from?.key == from.key && now.to?.key == to.key && now.day == day) {
+                od = now.copy(xfer = x, transferring = false, xferShown = true)
+            }
+        }
+    }
+
+    fun pickOdLeg(leg: Leg) {
+        val m = model ?: return
+        selectTrain(leg.t, leg.day, intArrayOf(leg.ka, leg.kb), fly = false)
+        setTime(leg.dep - 60000L)
+        val s = m.stations[leg.t.st[leg.ka]]
+        if (s.lon != null && s.lat != null) flyTo(s.lon, s.lat, max(camera.zoom, 8.0))
+        toast("时间已调到 ${leg.t.code} 在${s.name}发车前 1 分钟")
+    }
+
+    fun toast(msg: String) {
+        val app = getApplication<Application>()
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
+        } else {
+            mainHandler.post { Toast.makeText(app, msg, Toast.LENGTH_SHORT).show() }
+        }
+    }
+}
