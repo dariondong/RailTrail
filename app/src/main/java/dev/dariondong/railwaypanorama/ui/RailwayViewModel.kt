@@ -259,6 +259,10 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     private fun tryInitialFit() {
         if (initialFitDone || model == null || viewportW <= 0 || viewportH <= 0) return
         initialFitDone = true
+        // A selection made from the home / OD tab already requested a camera move
+        // (train position, station or route). Do not overwrite it with the
+        // country-wide default view when the map tab is opened for the first time.
+        if (selectedTrain != null || selectedStation != null) return
         val w = viewportW
         val h = viewportH
         val compact = w < 720 * density

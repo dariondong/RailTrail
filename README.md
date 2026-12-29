@@ -2,18 +2,22 @@
 
 中国铁路全景 Android 客户端。原生 Kotlin + Jetpack Compose，内置离线路网、车站与车次时刻快照，不依赖在线地图、API Key 或网络。
 
-数据与功能复刻自 [linkboyx/railway-panorama](https://github.com/linkboyx/railway-panorama) 网页版。
+地图与数据复刻自 [linkboyx/railway-panorama](https://github.com/linkboyx/railway-panorama) 网页版；首页布局与底部四栏导航参考 HamSky 的信息结构，改成了铁路场景：常用车站、下一趟车、接下来与实时在途。
 
 ## 功能
 
-- 实时：打开即显示当前时刻（北京时间）全部在途旅客列车，按车种着色；高缩放级别显示运行方向箭头与车次号
+- 首页：参考 HamSky 的卡片式首页。设置常用车站（支持城市或单站）后显示下一趟车、发车倒计时、接下来 24 小时从该站出发的车次，以及此刻在途列车的车种统计；搜索框可直接搜车次、车站或“北京到上海”
+- 底部四栏：首页 / 全景 / 站到站 / 我的
+- 实时：全景页打开即显示当前时刻（北京时间）全部在途旅客列车，按车种着色；高缩放级别显示运行方向箭头与车次号
 - 任意时间点：拖动时间轴、点时间或日期选择日期时间，查看过去/未来某一时刻的列车分布；支持 1×～3600× 快进播放
 - 车次查询与回放：搜索车次（如 `G1`），查看经停站时刻、当前状态和运行进度，一键回放全程或乘车区间，镜头跟随
 - 车站时刻：点击或搜索车站（支持拼音首字母，如 `bjn`），查看当天经停车次及到发状态
 - 站到站查询：输入城市名查该城市全部车站（与 12306 一致），输入“北京南站”只查这一站；支持车型筛选、按发车/到达/历时排序；直达少时自动给出换乘一次的方案（含同城换站）
 - 线路车流：按线路日均通过列车数着色
 - 深色/浅色主题、车种筛选、车次号开关、关于数据
+- 我的：常用车站、深色/浅色主题、车次号与线路车流开关、数据范围与来源、隐私说明
 - 离线原生地图：Compose Canvas 绘制省界、海岸线、河湖、铁路网、车站、列车与选中径路，无 WebView、无地图 SDK
+- 品牌：应用内与桌面图标使用网页版原样的 SVG Logo
 
 ## 数据
 
@@ -34,7 +38,7 @@
 ```
 app/src/main/java/dev/dariondong/railwaypanorama/
   data/       JSON 加载、数据模型（线路、车站、车次、径路、站到站查询）
-  ui/         ViewModel、原生地图、顶栏/时间轴/统计卡、车次/车站/站到站面板
+  ui/         ViewModel、首页、我的、四栏导航、原生地图、搜索、车次/车站/站到站面板
   util/       北京时间、日期、距离与方位计算
 app/src/main/assets/data/   内置数据快照（meta/network/stations/trains/paths/basemap）
 ```
@@ -52,6 +56,8 @@ gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
 APK 输出：`app/build/outputs/apk/release/app-release.apk`。未配置签名时 release 使用 debug 签名。
 
 GitHub Actions：[.github/workflows/android.yml](.github/workflows/android.yml)。推送到 `main` 或 PR 会运行测试并产出 APK artifact；推送 `v*` 标签会创建 GitHub Release。
+
+可选的手动模拟器冒烟测试：[.github/workflows/emulator-smoke.yml](.github/workflows/emulator-smoke.yml)（安装 APK、启动、选择常用车站、搜索车次、站到站查询、切换主题与四栏导航并截图）。
 
 ## 权限与隐私
 
