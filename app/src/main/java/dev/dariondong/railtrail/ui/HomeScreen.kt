@@ -1263,7 +1263,7 @@ private fun SubscriptionCard(
                     .clip(RoundedCornerShape(12.dp))
                     .background(ui.input)
             ) {
-                Train3DArt(sub.cls, theme, ui, Modifier.fillMaxSize())
+                Train3DArt(sub.cls, theme, ui, Modifier.fillMaxSize(), code = sub.code)
             }
             Spacer(Modifier.height(10.dp))
             Column(
@@ -1573,7 +1573,7 @@ private fun TrainHero(
                     .clip(RoundedCornerShape(14.dp))
                     .background(ui.input)
             ) {
-                Train3DArt(t.cls, theme, ui, Modifier.fillMaxSize())
+                Train3DArt(t.cls, theme, ui, Modifier.fillMaxSize(), code = t.code)
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
