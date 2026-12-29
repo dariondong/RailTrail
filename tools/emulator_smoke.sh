@@ -51,6 +51,7 @@ tap_by_text() {
 }
 
 adb shell am start -W -n dev.dariondong.railtrail/.MainActivity
+shot 00-splash.png
 sleep 8
 shot 00-loading.png
 # The first launch parses the bundled 12 MB snapshot on the emulator; wait up
