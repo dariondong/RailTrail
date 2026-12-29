@@ -289,30 +289,25 @@ fun HomeTab(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "header") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppLogo(44.dp, ui)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onOpenProfile() }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                UserAvatar(vm, 46.dp, ui)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(greetingOf(now), color = ui.muted, fontSize = 12.sp)
-                    Text("RailTrail", color = ui.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onOpenProfile() }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    UserAvatar(vm, 34.dp, ui)
-                    Spacer(Modifier.width(7.dp))
                     Text(
                         vm.profileName,
                         color = ui.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 76.dp),
                     )
                 }
             }
