@@ -49,6 +49,14 @@ android {
     androidResources {
         noCompress += "json"
     }
+
+    testOptions {
+        unitTests.all { test ->
+            test.testLogging {
+                showStandardStreams = true
+            }
+        }
+    }
 }
 
 kotlin {

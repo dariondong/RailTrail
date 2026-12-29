@@ -101,6 +101,15 @@ class ModelTest {
     }
 
     @Test
+    fun loadTimingInfo() {
+        val t0 = System.nanoTime()
+        val m = load()
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        println("MODEL_LOAD_MS=$ms trains=${m.trains.size} codes=${m.searchCodes.size}")
+        assertTrue(m.trains.size > 10000)
+    }
+
+    @Test
     fun timeHelpersMatchWebModel() {
         val ms = 1798511400000L
         val c = cst(ms)

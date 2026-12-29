@@ -166,11 +166,14 @@ class Model(
     private val segCache = ConcurrentHashMap<Int, Polyline>()
 
     init {
-        val byDay = Array(dayNums.size) { ArrayList<Int>() }
+        val dayCount = IntArray(dayNums.size)
+        trains.forEach { t -> for (di in t.days.indices) if (t.days[di]) dayCount[di]++ }
+        val byDay = Array(dayNums.size) { IntArray(dayCount[it]) }
+        val dayPos = IntArray(dayNums.size)
         trains.forEach { t ->
-            for (di in t.days.indices) if (t.days[di]) byDay[di].add(t.ti)
+            for (di in t.days.indices) if (t.days[di]) byDay[di][dayPos[di]++] = t.ti
         }
-        trainsByDay = Array(dayNums.size) { byDay[it].toIntArray() }
+        trainsByDay = byDay
 
         var maxT1 = 0.0
         trains.forEach { t -> maxT1 = max(maxT1, t.t1) }
@@ -179,24 +182,34 @@ class Model(
         stationByName = HashMap(stations.size * 2)
         stations.forEach { stationByName[it.name] = it }
 
-        trainByCode = HashMap()
+        trainByCode = HashMap(16000)
         trains.forEach { t ->
             for (c in t.codes.split('/')) {
                 if (c.isEmpty()) continue
-                trainByCode.getOrPut(c) { ArrayList() }.add(t)
+                trainByCode.getOrPut(c) { ArrayList(2) }.add(t)
             }
         }
 
-        val stopLists = Array(stations.size) { ArrayList<Long>() }
+        // Station -> (train, stop) index. Two primitive passes avoid hundreds of
+        // thousands of boxed Longs and ArrayList growth while the app starts.
+        val stopCount = IntArray(stations.size)
         trains.forEach { t ->
             for (k in 0 until t.n) {
                 val si = t.st[k]
-                if (si in stopLists.indices) {
-                    stopLists[si].add((t.ti.toLong() shl 20) or k.toLong())
+                if (si in stopCount.indices) stopCount[si]++
+            }
+        }
+        val stopsByStation = Array(stations.size) { LongArray(stopCount[it]) }
+        val stopPos = IntArray(stations.size)
+        trains.forEach { t ->
+            for (k in 0 until t.n) {
+                val si = t.st[k]
+                if (si in stopsByStation.indices) {
+                    stopsByStation[si][stopPos[si]++] = (t.ti.toLong() shl 20) or k.toLong()
                 }
             }
         }
-        stationStops = Array(stations.size) { stopLists[it].toLongArray() }
+        stationStops = stopsByStation
 
         // Tier by rank: top 40, next 180, next 680, rest (same as the web map).
         val located = stations.filter { it.lon != null && it.lat != null && it.flag != 0 }
@@ -214,7 +227,9 @@ class Model(
         cities.values.forEach { list -> list.sortByDescending { stations[it].rank } }
         cityStations = cities
 
-        searchCodes = trainByCode.keys.sortedWith { a, b -> naturalCompare(a, b) }
+        // Sort key is computed once per code; the old comparator compiled a
+        // regular expression for every comparison and dominated startup time.
+        searchCodes = trainByCode.keys.sortedBy { naturalSortKey(it) }
     }
 
     // ---------------- date mapping ----------------
@@ -700,24 +715,27 @@ class Model(
     }
 }
 
-fun naturalCompare(a: String, b: String): Int {
-    val re = Regex("(\\d+)|(\\D+)")
-    val pa = re.findAll(a).map { it.value }.toList()
-    val pb = re.findAll(b).map { it.value }.toList()
-    for (i in 0 until max(pa.size, pb.size)) {
-        val x = pa.getOrNull(i) ?: return -1
-        val y = pb.getOrNull(i) ?: return 1
-        val nx = x.isNotEmpty() && x[0].isDigit()
-        val ny = y.isNotEmpty() && y[0].isDigit()
-        if (nx && ny) {
-            val d = x.toLongOrNull()?.compareTo(y.toLongOrNull() ?: 0L) ?: 0
-            if (d != 0) return d
-        } else if (x != y) {
-            return if (x < y) -1 else 1
+/** Sort key for train codes: natural numeric ordering with padded digit runs. */
+fun naturalSortKey(s: String): String {
+    val sb = StringBuilder(s.length + 8)
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        if (c.isDigit()) {
+            var j = i
+            while (j < s.length && s[j].isDigit()) j++
+            val digits = s.substring(i, j).trimStart('0').ifEmpty { "0" }
+            sb.append(digits.padStart(10, '0'))
+            i = j
+        } else {
+            sb.append(c)
+            i++
         }
     }
-    return 0
+    return sb.toString()
 }
+
+fun naturalCompare(a: String, b: String): Int = naturalSortKey(a).compareTo(naturalSortKey(b))
 
 // Used by callers that need the generated date label.
 fun dateLabel(dayNum: Int): String = dateOfDayNum(dayNum)

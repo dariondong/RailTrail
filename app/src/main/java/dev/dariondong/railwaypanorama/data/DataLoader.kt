@@ -25,6 +25,16 @@ object DataLoader {
         fun toArray(): FloatArray = data.copyOf(size)
     }
 
+    private class IntList(initial: Int = 32) {
+        var data = IntArray(initial)
+        var size = 0
+        fun add(v: Int) {
+            if (size == data.size) data = data.copyOf(data.size * 2)
+            data[size++] = v
+        }
+        fun toArray(): IntArray = data.copyOf(size)
+    }
+
     private fun reader(open: (String) -> InputStream, name: String): JsonReader =
         JsonReader(InputStreamReader(open(name), StandardCharsets.UTF_8))
 
@@ -37,11 +47,11 @@ object DataLoader {
     }
 
     private fun readIntArray(r: JsonReader): IntArray {
-        val out = ArrayList<Int>()
+        val out = IntList()
         r.beginArray()
         while (r.hasNext()) out.add(r.nextInt())
         r.endArray()
-        return out.toIntArray()
+        return out.toArray()
     }
 
     private fun optString(o: JsonObject, key: String): String {
@@ -95,16 +105,16 @@ object DataLoader {
 
         onProgress("读取铁路网…")
         var lineNames: List<String> = emptyList()
-        val edgeList = ArrayList<Edge>()
+        val edgeList = ArrayList<Edge>(80000)
         val lons = FloatList(1 shl 20)
         val lats = FloatList(1 shl 20)
         val cum = FloatList(1 shl 20)
         reader(open, "network.json").use { r ->
             r.beginObject()
-            var q = 100000.0
+            var q = 100000L
             while (r.hasNext()) {
                 when (r.nextName()) {
-                    "q" -> q = r.nextDouble()
+                    "q" -> q = r.nextLong()
                     "names" -> lineNames = readStringArray(r)
                     "edges" -> {
                         r.beginArray()
@@ -114,17 +124,17 @@ object DataLoader {
                             val nameIdx = r.nextInt()
                             val traffic = r.nextInt()
                             val start = lons.size
-                            var x = 0.0
-                            var y = 0.0
+                            var x = 0L
+                            var y = 0L
                             var n = 0
                             var prevLon = 0.0
                             var prevLat = 0.0
                             var localCum = 0.0
                             while (r.hasNext()) {
-                                x += r.nextDouble()
-                                y += r.nextDouble()
-                                val lon = x / q
-                                val lat = y / q
+                                x += r.nextInt()
+                                y += r.nextInt()
+                                val lon = x.toDouble() / q
+                                val lat = y.toDouble() / q
                                 if (n > 0) localCum += haversine(prevLon, prevLat, lon, lat)
                                 lons.add(lon.toFloat())
                                 lats.add(lat.toFloat())
@@ -148,7 +158,7 @@ object DataLoader {
         val edgeCum = cum.toArray()
 
         onProgress("读取车站…")
-        val stations = ArrayList<Station>()
+        val stations = ArrayList<Station>(4000)
         reader(open, "stations.json").use { r ->
             val root = JsonParser.parseReader(r).asJsonObject
             val fields = root.getAsJsonArray("fields").map { it.asString }
@@ -188,7 +198,7 @@ object DataLoader {
         }
 
         onProgress("读取车次时刻…")
-        val trains = ArrayList<Train>()
+        val trains = ArrayList<Train>(14000)
         reader(open, "trains.json").use { r ->
             r.beginObject()
             var fields: List<String> = emptyList()
@@ -230,7 +240,7 @@ object DataLoader {
         }
 
         onProgress("读取列车径路…")
-        val segs = ArrayList<IntArray>()
+        val segs = ArrayList<IntArray>(14000)
         reader(open, "paths.json").use { r ->
             r.beginObject()
             while (r.hasNext()) {
@@ -324,20 +334,21 @@ object DataLoader {
 
     fun decodePath(p: IntArray): IntArray {
         if (p.isEmpty() || p[0] == -1) return p
-        val out = ArrayList<Int>(p.size)
-        out.add(p[0])
-        out.add(p[1])
-        out.add(p[2])
+        val out = IntArray(p.size)
+        out[0] = p[0]
+        out[1] = p[1]
+        out[2] = p[2]
         var prev = abs(p[2])
+        var o = 3
         for (i in 3 until p.size) {
             val v = p[i]
             val neg = v and 1
             val z = v ushr 1
             val d = if ((z and 1) == 1) -(z + 1) / 2 else z / 2
             prev += d
-            out.add(if (neg == 1) -prev else prev)
+            out[o++] = if (neg == 1) -prev else prev
         }
-        return out.toIntArray()
+        return out
     }
 }
 
