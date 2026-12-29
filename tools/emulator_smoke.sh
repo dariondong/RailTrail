@@ -17,6 +17,7 @@ if [ -z "${APK}" ]; then
 fi
 echo "Installing ${APK}"
 adb install -r "${APK}"
+adb shell pm grant dev.dariondong.railtrail android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 
 shot() { adb exec-out screencap -p > "screens/$1"; }
 capture_ui() {
@@ -104,10 +105,25 @@ if tap_by_text "车次、车站" any; then
   fi
   shot 05-train-from-home.png
   capture_ui screens/ui-train-from-home.xml
+  # Subscribe to this train (full journey) and verify the ongoing notification.
+  if tap_by_text "订阅" any; then
+    sleep 2
+    shot 05b-subscribe-dialog.png
+    capture_ui screens/ui-subscribe-dialog.xml
+    if tap_by_text "确认订阅" any; then
+      sleep 4
+      shot 05c-subscribed.png
+      capture_ui screens/ui-subscribed.xml
+      adb shell dumpsys notification --noredact > screens/notifications.txt 2>&1 || true
+    fi
+  fi
   adb shell input keyevent KEYCODE_BACK
   sleep 1
   adb shell input keyevent KEYCODE_BACK
   sleep 1
+  sleep 2
+  shot 05d-home-subscription.png
+  capture_ui screens/ui-home-subscription.xml
 fi
 
 # Station-to-station tab: Beijing -> Shanghai.

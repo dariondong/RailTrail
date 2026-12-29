@@ -197,6 +197,7 @@ private class StaticMapCache {
     var height: Int = 0
     var density: Float = 0f
     var builtAtNs: Long = 0L
+    var rebuildTick: Int = -1
 
     fun rebuild(
         m: Model,
@@ -388,10 +389,10 @@ private fun drawStaticMap(
         val tier = m.stationTiers[s.i]
         if (tier == 0) continue
         val minLabel = when (tier) {
-            1 -> 5.2
-            2 -> 7.0
-            3 -> 8.6
-            else -> 10.0
+            1 -> 5.4
+            2 -> 8.4
+            3 -> 9.6
+            else -> 11.0
         }
         if (zoom < minLabel) continue
         val p = Projection.project(camera, w, h, s.lon, s.lat)
@@ -491,12 +492,19 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
 
         val cache = staticCache
         val now = System.nanoTime()
+        val follow = vm.follow
         val viewportChanged = cache.bitmap == null ||
             cache.width != wInt || cache.height != hInt ||
             cache.density != d || cache.theme != theme || cache.traffic != traffic
         val cameraDiffers = cache.camera != camera
-        if (viewportChanged || (cameraDiffers && (cameraJumped(cache.camera, camera, wInt, hInt) || now - cache.builtAtNs > 180_000_000L))) {
+        // Rebuild after the camera settles (or once a second while following a
+        // train). Rebuilding on every gesture frame was the main cause of the
+        // map jank: the old code kept rasterising 72k edges into a bitmap while
+        // the user was still pinching.
+        val settled = cache.rebuildTick != settleTick
+        if (viewportChanged || (cameraDiffers && (settled || (follow && now - cache.builtAtNs > 1_000_000_000L)))) {
             cache.rebuild(m, bm, mp, camera, theme, traffic, wInt, hInt, d, C)
+            cache.rebuildTick = settleTick
         }
         val cached = cache.bitmap
         if (cached != null) {
@@ -613,11 +621,12 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
         }
 
         // ---------------- trains ----------------
-        val useIcons = zoom >= 8.0
+        val useIcons = zoom >= 11.0
         val dotRadius = when {
-            zoom < 4.5 -> 2.2f
-            zoom < 5.5 -> 2.8f
-            else -> 3.4f
+            zoom < 4.5 -> 2.0f
+            zoom < 5.5 -> 2.6f
+            zoom < 10.0 -> 2.8f
+            else -> 3.2f
         } * d
         if (!useIcons) {
             dotCounts.fill(0)
@@ -652,8 +661,7 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
             }
         } else {
             val iconSize = when {
-                zoom < 9 -> 15f
-                zoom < 11 -> 19f
+                zoom < 13 -> 19f
                 else -> 23f
             } * d
             for (i in 0 until frame.n) {
@@ -678,7 +686,7 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
         }
 
         // ---------------- train labels ----------------
-        if (labelsOn && zoom >= 8.2) {
+        if (labelsOn && zoom >= 10.0) {
             val labelGrid = CollisionGrid(64f * d)
             val cands = ArrayList<Int>()
             for (i in 0 until frame.n) {

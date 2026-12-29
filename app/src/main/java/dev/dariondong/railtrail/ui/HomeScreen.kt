@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dariondong.railtrail.data.BoardRow
 import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.data.TrainSubscription
 import dev.dariondong.railtrail.data.Train
 import dev.dariondong.railtrail.util.cst
 import dev.dariondong.railtrail.util.dateOfDayNum
@@ -210,12 +212,17 @@ fun HomeTab(
             .minByOrNull { it.eventTime() }
     } else null
     val heroRow = dwelling.firstOrNull() ?: nextArrival
+    val otherDwelling = dwelling.drop(1)
     val upcomingDepartures = allRows
         .filter { it.k != it.t.n - 1 && it.dep >= now && it.dep <= now + HOME_WINDOW_MS }
         .sortedBy { it.dep }
     val upcoming = upcomingDepartures
-        .filterNot { r -> heroRow != null && sameStationStop(heroRow, r) }
+        .filterNot { r ->
+            dwelling.any { sameStationStop(it, r) } ||
+                (nextArrival != null && sameStationStop(nextArrival, r))
+        }
         .take(8)
+    val activeSubscriptions = vm.subscriptions.filter { it.endMs > now }.sortedBy { it.startMs }
 
     val (inServiceCounts, inServiceTotal) = remember(m, now / 60000) {
         val arr = IntArray(10)
@@ -340,6 +347,65 @@ fun HomeTab(
             }
         }
 
+        if (otherDwelling.isNotEmpty()) {
+            item(key = "other-title") {
+                SectionHeader(
+                    title = "其他停靠",
+                    trailing = "${otherDwelling.size} 列",
+                    ui = ui,
+                    onTrailing = {},
+                )
+            }
+            items(otherDwelling, key = { "stop-${it.t.code}-${it.day}-${it.k}-${it.station}" }) { r ->
+                UpcomingTrainRow(
+                    vm = vm,
+                    ui = ui,
+                    theme = theme,
+                    row = r,
+                    now = now,
+                    today = c.dayNum,
+                    modifier = Modifier.animateItem(),
+                ) {
+                    vm.setTime(r.dep - 60000L)
+                    vm.selectTrain(r.t, r.day, fly = false)
+                    val st = m.stations[r.station]
+                    if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
+                    onOpenMap()
+                }
+            }
+        }
+
+        if (activeSubscriptions.isNotEmpty()) {
+            item(key = "subscriptions-title") {
+                SectionHeader(title = "我的订阅", trailing = "", ui = ui, onTrailing = {})
+            }
+            items(activeSubscriptions, key = { "sub-${it.id}" }) { sub ->
+                SubscriptionCard(
+                    ui = ui,
+                    theme = theme,
+                    sub = sub,
+                    now = now,
+                    modifier = Modifier.animateItem(),
+                    onOpen = {
+                        val train = m.trains.getOrNull(sub.ti)?.takeIf { it.code == sub.code }
+                            ?: m.trainByCode[sub.code]?.firstOrNull { it.ti == sub.ti }
+                            ?: m.trainByCode[sub.code]?.firstOrNull()
+                        if (train != null) {
+                            vm.setTime(now)
+                            vm.selectTrain(
+                                t = train,
+                                day = sub.day,
+                                leg = if (sub.isFull) null else intArrayOf(sub.startK, sub.endK),
+                                fly = true,
+                            )
+                            onOpenMap()
+                        }
+                    },
+                    onRemove = { vm.removeSubscription(sub.id) },
+                )
+            }
+        }
+
         item(key = "next-title") {
             SectionHeader(
                 title = "接下来",
@@ -460,6 +526,99 @@ fun HomeTab(
             onDismiss = { picker = false },
         )
     }
+}
+
+@Composable
+private fun SubscriptionCard(
+    ui: UiColors,
+    theme: RpTheme,
+    sub: TrainSubscription,
+    now: Long,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val progress = sub.progress(now)
+    val active = now >= sub.startMs && now < sub.endMs
+    val startC = cst(sub.startMs)
+    val endC = cst(sub.endMs)
+    val sameDate = startC.dayNum == endC.dayNum
+    val startText = "${dateOfDayNum(startC.dayNum).substring(5).replace('-', '/')} ${fmtClock(startC.minutes)}"
+    val endText = (if (sameDate) fmtClock(endC.minutes) else "${dateOfDayNum(endC.dayNum).substring(5).replace('-', '/')} ${fmtClock(endC.minutes)}")
+    val state = when {
+        now < sub.startMs -> "距发车 ${remainingLabel(sub.startMs - now)}"
+        now < sub.endMs -> "运行中 · 距到达 ${remainingLabel(sub.endMs - now)}"
+        else -> "已到达"
+    }
+    val title = if (sub.isFull) "${sub.origin} → ${sub.destination}" else "${sub.startStation} → ${sub.endStation}"
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ui.cardSolid,
+        border = BorderStroke(1.dp, ui.border),
+        modifier = modifier.fillMaxWidth().clickable { onOpen() },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TrainBadge(sub.code, sub.cls, theme, ui, width = 56.dp)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        color = ui.text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${if (sub.isFull) "全程" else "区段"} · $startText → $endText",
+                        color = ui.muted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    "取消",
+                    color = ui.muted,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onRemove() }
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(ui.input)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if (active) ui.ok else ui.accent)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(state, color = if (active) ui.ok else ui.muted, fontSize = 12.sp, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Text("${(progress * 100).toInt()}%", color = ui.muted, fontSize = 11.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun remainingLabel(ms: Long): String {
+    if (ms <= 0) return "即将"
+    if (ms < 60_000L) return "不到 1 分钟"
+    val minutes = ms / 60_000.0
+    return fmtDur(minutes)
 }
 
 @Composable
@@ -729,14 +888,24 @@ private fun UpcomingTrainRow(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            Column(Modifier.width(72.dp)) {
-                Text(
-                    depClock,
-                    color = ui.text,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
+            Column(Modifier.width(78.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        depClock,
+                        color = ui.text,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        "开",
+                        color = ui.muted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     if (origin) "始发" else "$arrClock 到",
@@ -777,13 +946,9 @@ private fun UpcomingTrainRow(
                     Spacer(Modifier.width(6.dp))
                     InfoChip(t.stopSummary(), ui)
                     Spacer(Modifier.weight(1f))
-                    Text(
-                        relativeText(row.dep - now),
-                        color = ui.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
+                    if (row.isDwelling(now)) {
+                        StatusChip("停靠中", ui)
+                    }
                 }
             }
         }

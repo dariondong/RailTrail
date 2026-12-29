@@ -17,4 +17,9 @@ class MainActivity : ComponentActivity() {
             RootScreen(vm)
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        SubscriptionNotifier.refresh(this)
+    }
 }

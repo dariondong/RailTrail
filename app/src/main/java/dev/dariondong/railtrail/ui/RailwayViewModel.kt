@@ -19,7 +19,10 @@ import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.data.Place
 import dev.dariondong.railtrail.data.Train
 import dev.dariondong.railtrail.data.TrainState
+import dev.dariondong.railtrail.data.TrainSubscription
+import dev.dariondong.railtrail.data.SubscriptionStore
 import dev.dariondong.railtrail.data.TransferOption
+import dev.dariondong.railtrail.SubscriptionNotifier
 import dev.dariondong.railtrail.util.cst
 import dev.dariondong.railtrail.util.dayStartMs
 import dev.dariondong.railtrail.util.haversine
@@ -134,6 +137,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var routeLats: DoubleArray = DoubleArray(0)
     var routeCum: DoubleArray = DoubleArray(0)
     var routeVersion by mutableStateOf(0)
+    var subscriptions by mutableStateOf<List<TrainSubscription>>(emptyList())
 
     val frame = FrameData()
     var frameVersion by mutableStateOf(0)
@@ -142,6 +146,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     private var pendingFitRoute: Train? = null
 
     init {
+        subscriptions = SubscriptionStore.pruneExpired(getApplication<Application>(), System.currentTimeMillis())
         viewModelScope.launch {
             try {
                 val app = getApplication<Application>()
@@ -228,6 +233,23 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    fun refreshSubscriptionService() {
+        SubscriptionNotifier.refresh(getApplication<Application>())
+    }
+
+    fun addOrUpdateSubscription(sub: TrainSubscription) {
+        subscriptions = SubscriptionStore.upsert(getApplication<Application>(), sub)
+        SubscriptionNotifier.refresh(getApplication<Application>())
+    }
+
+    fun removeSubscription(id: String) {
+        subscriptions = SubscriptionStore.remove(getApplication<Application>(), id)
+        SubscriptionNotifier.refresh(getApplication<Application>())
+    }
+
+    fun subscriptionFor(t: Train, day: Int): TrainSubscription? =
+        subscriptions.firstOrNull { it.ti == t.ti && it.day == day }
 
     private fun compute(ms: Long) {
         val m = model ?: return
