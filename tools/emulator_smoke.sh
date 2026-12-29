@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs inside reactivecircus/android-emulator-runner. Installs the APK, launches
-# RailwayPanorama, exercises search / OD / train panels and captures screenshots.
+# RailTrail, exercises search / OD / train panels and captures screenshots.
 set -uxo pipefail
 
 mkdir -p screens
@@ -48,7 +48,7 @@ tap_by_text() {
   adb shell input tap ${coords}
 }
 
-adb shell am start -W -n dev.dariondong.railwaypanorama/.MainActivity
+adb shell am start -W -n dev.dariondong.railtrail/.MainActivity
 sleep 8
 shot 00-loading.png
 # The first launch parses the bundled 12 MB snapshot on the emulator; wait up
@@ -72,7 +72,7 @@ fi
 sleep 4
 shot 01-home.png
 capture_ui screens/ui-home.xml
-grep -q "中国铁路全景" screens/ui-home.xml || echo "home title text not found"
+grep -q "轨途" screens/ui-home.xml || echo "home title text not found"
 grep -q "列在途" screens/ui-home.xml || echo "train count text not found"
 
 # Home: pick a favorite station/city (Beijing).
@@ -178,14 +178,14 @@ if tap_by_text "全景" any; then
 fi
 
 # Bring the app to the foreground for the crash check.
-adb shell am start -W -n dev.dariondong.railwaypanorama/.MainActivity >/dev/null 2>&1 || true
+adb shell am start -W -n dev.dariondong.railtrail/.MainActivity >/dev/null 2>&1 || true
 sleep 2
 
 # Runtime evidence.
-adb shell pidof dev.dariondong.railwaypanorama > screens/pid.txt 2>&1 || true
+adb shell pidof dev.dariondong.railtrail > screens/pid.txt 2>&1 || true
 adb logcat -d -b crash > screens/crash-log.txt 2>&1 || true
-if grep -q "Process: dev.dariondong.railwaypanorama" screens/crash-log.txt; then
-  echo "RailwayPanorama crashed during smoke test" >&2
+if grep -q "Process: dev.dariondong.railtrail" screens/crash-log.txt; then
+  echo "RailTrail crashed during smoke test" >&2
   exit 1
 fi
 adb logcat -d -t 600 > screens/logcat-tail.txt 2>&1 || true

@@ -1,4 +1,4 @@
-package dev.dariondong.railwaypanorama.util
+package dev.dariondong.railtrail.util
 
 import java.time.LocalDate
 import kotlin.math.PI

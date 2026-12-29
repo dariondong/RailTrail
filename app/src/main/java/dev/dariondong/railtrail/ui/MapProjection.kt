@@ -1,4 +1,4 @@
-package dev.dariondong.railwaypanorama.ui
+package dev.dariondong.railtrail.ui
 
 import kotlin.math.PI
 import kotlin.math.atan

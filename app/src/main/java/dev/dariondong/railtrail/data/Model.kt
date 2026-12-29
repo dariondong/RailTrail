@@ -1,14 +1,14 @@
-package dev.dariondong.railwaypanorama.data
+package dev.dariondong.railtrail.data
 
-import dev.dariondong.railwaypanorama.util.DAY
-import dev.dariondong.railwaypanorama.util.TZ
-import dev.dariondong.railwaypanorama.util.bearing
-import dev.dariondong.railwaypanorama.util.cst
-import dev.dariondong.railwaypanorama.util.dateOfDayNum
-import dev.dariondong.railwaypanorama.util.dayNumOf
-import dev.dariondong.railwaypanorama.util.dayStartMs
-import dev.dariondong.railwaypanorama.util.haversine
-import dev.dariondong.railwaypanorama.util.weekdayOfDayNum
+import dev.dariondong.railtrail.util.DAY
+import dev.dariondong.railtrail.util.TZ
+import dev.dariondong.railtrail.util.bearing
+import dev.dariondong.railtrail.util.cst
+import dev.dariondong.railtrail.util.dateOfDayNum
+import dev.dariondong.railtrail.util.dayNumOf
+import dev.dariondong.railtrail.util.dayStartMs
+import dev.dariondong.railtrail.util.haversine
+import dev.dariondong.railtrail.util.weekdayOfDayNum
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.ceil

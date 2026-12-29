@@ -56,6 +56,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: RailwayPanorama-emulator-screens
+          name: RailTrail-emulator-screens
           path: screens/**
           if-no-files-found: warn

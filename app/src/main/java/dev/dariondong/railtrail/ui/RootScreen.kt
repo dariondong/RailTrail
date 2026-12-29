@@ -1,4 +1,4 @@
-package dev.dariondong.railwaypanorama.ui
+package dev.dariondong.railtrail.ui
 
 import android.app.Activity
 import android.app.DatePickerDialog
@@ -85,14 +85,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.util.WEEKDAYS
-import dev.dariondong.railwaypanorama.util.cst
-import dev.dariondong.railwaypanorama.util.dateOfDayNum
-import dev.dariondong.railwaypanorama.util.dayNumOf
-import dev.dariondong.railwaypanorama.util.dayStartMs
-import dev.dariondong.railwaypanorama.util.fmtClock
-import dev.dariondong.railwaypanorama.util.fmtDur
+import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.util.WEEKDAYS
+import dev.dariondong.railtrail.util.cst
+import dev.dariondong.railtrail.util.dateOfDayNum
+import dev.dariondong.railtrail.util.dayNumOf
+import dev.dariondong.railtrail.util.dayStartMs
+import dev.dariondong.railtrail.util.fmtClock
+import dev.dariondong.railtrail.util.fmtDur
 import java.text.NumberFormat
 import java.time.LocalDate
 import kotlin.math.abs
@@ -283,7 +283,7 @@ private fun BottomNav(selected: AppTab, ui: UiColors, onSelect: (AppTab) -> Unit
                             .padding(vertical = 6.dp),
                     ) {
                         if (tab == AppTab.OD) {
-                            Canvas(Modifier.size(22.dp)) {
+                            Canvas(Modifier.size(23.dp)) {
                                 val sw = 2.dp.toPx()
                                 val cap = androidx.compose.ui.graphics.StrokeCap.Round
                                 drawLine(color, Offset(size.width * 0.20f, size.height * 0.34f), Offset(size.width * 0.82f, size.height * 0.34f), strokeWidth = sw, cap = cap)
@@ -292,13 +292,13 @@ private fun BottomNav(selected: AppTab, ui: UiColors, onSelect: (AppTab) -> Unit
                                 drawLine(color, Offset(size.width * 0.34f, size.height * 0.80f), Offset(size.width * 0.18f, size.height * 0.66f), strokeWidth = sw, cap = cap)
                             }
                         } else {
-                            Icon(icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(22.dp))
+                            Icon(icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(23.dp))
                         }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             tab.label,
                             color = color,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }
@@ -406,7 +406,7 @@ private fun LoadingScreen(vm: RailwayViewModel, ui: UiColors) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AppLogo(64.dp, ui)
             Spacer(Modifier.height(14.dp))
-            Text("中国铁路全景", color = ui.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("轨途", color = ui.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(18.dp))
             CircularProgressIndicator(color = ui.accent, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(12.dp))
@@ -458,7 +458,7 @@ private fun TopBar(
                     AppLogo(if (compact) 28.dp else 34.dp, ui)
                     Spacer(Modifier.width(9.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("中国铁路全景", color = ui.text, fontSize = if (compact) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text("轨途", color = ui.text, fontSize = if (compact) 16.sp else 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(badge, color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -471,6 +471,7 @@ private fun TopBar(
                         onQueryChange = onQueryChange,
                         onSearch = { results.firstOrNull()?.let(onPickSearch) },
                         onFocus = { if (query.isNotBlank()) onSearchOpenChange(true) },
+                        height = 38.dp,
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(6.dp))

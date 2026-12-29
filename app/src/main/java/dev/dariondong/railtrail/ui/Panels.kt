@@ -1,4 +1,4 @@
-package dev.dariondong.railwaypanorama.ui
+package dev.dariondong.railtrail.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,18 +54,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import dev.dariondong.railwaypanorama.data.Leg
-import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.data.Place
-import dev.dariondong.railwaypanorama.data.TransferOption
-import dev.dariondong.railwaypanorama.util.DAY
-import dev.dariondong.railwaypanorama.util.WEEKDAYS
-import dev.dariondong.railwaypanorama.util.cst
-import dev.dariondong.railwaypanorama.util.dateOfDayNum
-import dev.dariondong.railwaypanorama.util.dayStartMs
-import dev.dariondong.railwaypanorama.util.fmtClock
-import dev.dariondong.railwaypanorama.util.fmtDur
-import dev.dariondong.railwaypanorama.util.weekdayOfDayNum
+import dev.dariondong.railtrail.data.Leg
+import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.data.Place
+import dev.dariondong.railtrail.data.TransferOption
+import dev.dariondong.railtrail.util.DAY
+import dev.dariondong.railtrail.util.WEEKDAYS
+import dev.dariondong.railtrail.util.cst
+import dev.dariondong.railtrail.util.dateOfDayNum
+import dev.dariondong.railtrail.util.dayStartMs
+import dev.dariondong.railtrail.util.fmtClock
+import dev.dariondong.railtrail.util.fmtDur
+import dev.dariondong.railtrail.util.weekdayOfDayNum
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -452,7 +452,7 @@ private fun plusDay(ms: Long, d0: Long): String {
     return if (n > 0) "+$n" else ""
 }
 
-private fun odFilterMatches(t: dev.dariondong.railwaypanorama.data.Train, filter: String): Boolean = when (filter) {
+private fun odFilterMatches(t: dev.dariondong.railtrail.data.Train, filter: String): Boolean = when (filter) {
     "all" -> true
     "GC" -> t.cls == 'G' || t.cls == 'C'
     "D" -> t.cls == 'D'

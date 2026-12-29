@@ -1,4 +1,4 @@
-package dev.dariondong.railwaypanorama.ui
+package dev.dariondong.railtrail.ui
 
 import android.app.Application
 import android.os.Handler
@@ -11,18 +11,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import dev.dariondong.railwaypanorama.data.Basemap
-import dev.dariondong.railwaypanorama.data.BasemapLoader
-import dev.dariondong.railwaypanorama.data.DataLoader
-import dev.dariondong.railwaypanorama.data.Leg
-import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.data.Place
-import dev.dariondong.railwaypanorama.data.Train
-import dev.dariondong.railwaypanorama.data.TrainState
-import dev.dariondong.railwaypanorama.data.TransferOption
-import dev.dariondong.railwaypanorama.util.cst
-import dev.dariondong.railwaypanorama.util.dayStartMs
-import dev.dariondong.railwaypanorama.util.haversine
+import dev.dariondong.railtrail.data.Basemap
+import dev.dariondong.railtrail.data.BasemapLoader
+import dev.dariondong.railtrail.data.DataLoader
+import dev.dariondong.railtrail.data.Leg
+import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.data.Place
+import dev.dariondong.railtrail.data.Train
+import dev.dariondong.railtrail.data.TrainState
+import dev.dariondong.railtrail.data.TransferOption
+import dev.dariondong.railtrail.util.cst
+import dev.dariondong.railtrail.util.dayStartMs
+import dev.dariondong.railtrail.util.haversine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -86,7 +86,7 @@ data class OdState(
 
 sealed interface SearchItem {
     data class SearchTrain(val t: Train, val todayRuns: Boolean) : SearchItem
-    data class SearchStation(val s: dev.dariondong.railwaypanorama.data.Station) : SearchItem
+    data class SearchStation(val s: dev.dariondong.railtrail.data.Station) : SearchItem
     data class SearchOd(val a: Place, val b: Place) : SearchItem
 }
 
@@ -101,7 +101,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var model by mutableStateOf<Model?>(null)
     var basemap by mutableStateOf<Basemap?>(null)
 
-    var theme by mutableStateOf(if (prefs.getString("theme", "dark") == "light") RpTheme.LIGHT else RpTheme.DARK)
+    var theme by mutableStateOf(if (prefs.getString("theme", "light") == "dark") RpTheme.DARK else RpTheme.LIGHT)
     var traffic by mutableStateOf(false)
     var labels by mutableStateOf(prefs.getBoolean("labels", true))
     var filters by mutableStateOf(BooleanArray(10) { true })
@@ -553,7 +553,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         }
         selectedDay = next
         dirty = true
-        toast("已切换到 ${dev.dariondong.railwaypanorama.util.dateOfDayNum(next)} 始发的 ${t.code}")
+        toast("已切换到 ${dev.dariondong.railtrail.util.dateOfDayNum(next)} 始发的 ${t.code}")
     }
 
     fun startPlayback() {

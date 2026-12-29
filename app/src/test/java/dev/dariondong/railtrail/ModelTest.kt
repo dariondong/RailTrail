@@ -1,12 +1,12 @@
-package dev.dariondong.railwaypanorama
+package dev.dariondong.railtrail
 
-import dev.dariondong.railwaypanorama.data.DataLoader
-import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.util.cst
-import dev.dariondong.railwaypanorama.util.dateOfDayNum
-import dev.dariondong.railwaypanorama.util.dayNumOf
-import dev.dariondong.railwaypanorama.util.dayStartMs
-import dev.dariondong.railwaypanorama.util.fmtClock
+import dev.dariondong.railtrail.data.DataLoader
+import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.util.cst
+import dev.dariondong.railtrail.util.dateOfDayNum
+import dev.dariondong.railtrail.util.dayNumOf
+import dev.dariondong.railtrail.util.dayStartMs
+import dev.dariondong.railtrail.util.fmtClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

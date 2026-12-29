@@ -1,4 +1,4 @@
-package dev.dariondong.railwaypanorama.ui
+package dev.dariondong.railtrail.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,11 +31,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.util.fmtClock
-import dev.dariondong.railwaypanorama.util.fmtDur
+import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.util.fmtClock
+import dev.dariondong.railtrail.util.fmtDur
 
 @Composable
 fun SearchBox(
@@ -45,13 +46,14 @@ fun SearchBox(
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onFocus: () -> Unit = {},
+    height: Dp = 42.dp,
     modifier: Modifier = Modifier,
 ) {
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
-        textStyle = TextStyle(color = ui.text, fontSize = 13.sp),
+        textStyle = TextStyle(color = ui.text, fontSize = 14.sp),
         cursorBrush = SolidColor(ui.accent),
         keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch() }),
@@ -60,18 +62,17 @@ fun SearchBox(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .height(height)
+                    .clip(CircleShape)
                     .background(ui.input)
-                    .border(1.dp, ui.border, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = ui.muted, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Filled.Search, contentDescription = null, tint = ui.muted, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) {
-                        Text("车次、车站，或“北京到上海”", color = ui.faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("车次、车站，或“北京到上海”", color = ui.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     inner()
                 }

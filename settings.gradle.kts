@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RailwayPanorama"
+rootProject.name = "RailTrail"
 include(":app")

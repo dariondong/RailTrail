@@ -1,4 +1,4 @@
-package dev.dariondong.railwaypanorama.ui
+package dev.dariondong.railtrail.ui
 
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -13,10 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import dev.dariondong.railwaypanorama.data.Basemap
-import dev.dariondong.railwaypanorama.data.MapPoly
-import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.util.dayStartMs
+import dev.dariondong.railtrail.data.Basemap
+import dev.dariondong.railtrail.data.MapPoly
+import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.util.dayStartMs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -570,4 +570,4 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
     }
 }
 
-private fun fmtClock(min: Int): String = dev.dariondong.railwaypanorama.util.fmtClock(min.toDouble(), false)
+private fun fmtClock(min: Int): String = dev.dariondong.railtrail.util.fmtClock(min.toDouble(), false)

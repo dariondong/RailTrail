@@ -1,4 +1,4 @@
-package dev.dariondong.railwaypanorama.ui
+package dev.dariondong.railtrail.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -37,14 +37,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.dariondong.railwaypanorama.data.BoardRow
-import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.data.Train
-import dev.dariondong.railwaypanorama.util.WEEKDAYS
-import dev.dariondong.railwaypanorama.util.cst
-import dev.dariondong.railwaypanorama.util.dateOfDayNum
-import dev.dariondong.railwaypanorama.util.fmtClock
-import dev.dariondong.railwaypanorama.util.fmtDur
+import dev.dariondong.railtrail.data.BoardRow
+import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.data.Train
+import dev.dariondong.railtrail.util.WEEKDAYS
+import dev.dariondong.railtrail.util.cst
+import dev.dariondong.railtrail.util.dateOfDayNum
+import dev.dariondong.railtrail.util.fmtClock
+import dev.dariondong.railtrail.util.fmtDur
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import java.text.NumberFormat
@@ -161,11 +161,11 @@ fun HomeTab(
     ) {
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AppLogo(46.dp, ui)
+                AppLogo(44.dp, ui)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(greetingOf(now), color = ui.muted, fontSize = 12.sp)
-                    Text("中国铁路全景", color = ui.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("轨途", color = ui.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }

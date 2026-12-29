@@ -1,8 +1,8 @@
-# RailwayPanorama
+# RailTrail
 
-中国铁路全景 Android 客户端。原生 Kotlin + Jetpack Compose，内置离线路网、车站与车次时刻快照，不依赖在线地图、API Key 或网络。
+轨途（RailTrail）Android 客户端。原生 Kotlin + Jetpack Compose，内置离线路网、车站与车次时刻快照，不依赖在线地图、API Key 或网络。
 
-地图与数据复刻自 [linkboyx/railway-panorama](https://github.com/linkboyx/railway-panorama) 网页版；首页布局与底部四栏导航参考 HamSky 的信息结构，改成了铁路场景：常用车站、下一趟车、接下来与实时在途。
+地图与数据复刻自 [linkboyx/railway-panorama](https://github.com/linkboyx/railway-panorama) 网页版；首页布局与底部四栏导航参考 HamSky 的信息结构，改成了铁路场景：常用车站、下一趟车、接下来与实时在途。项目名、应用名与图标为原创，不使用网页版或 HamSky 的品牌素材。
 
 ## 功能
 
@@ -14,10 +14,10 @@
 - 车站时刻：点击或搜索车站（支持拼音首字母，如 `bjn`），查看当天经停车次及到发状态
 - 站到站查询：输入城市名查该城市全部车站（与 12306 一致），输入“北京南站”只查这一站；支持车型筛选、按发车/到达/历时排序；直达少时自动给出换乘一次的方案（含同城换站）
 - 线路车流：按线路日均通过列车数着色
-- 深色/浅色主题、车种筛选、车次号开关、关于数据
+- 深色/浅色主题（默认浅色）、车种筛选、车次号开关、关于数据
 - 我的：常用车站、深色/浅色主题、车次号与线路车流开关、数据范围与来源、隐私说明
 - 离线原生地图：Compose Canvas 绘制省界、海岸线、河湖、铁路网、车站、列车与选中径路，无 WebView、无地图 SDK
-- 品牌：应用内与桌面图标使用网页版原样的 SVG Logo
+- 品牌：原创列车图案图标；默认浅色主题采用 QQ9 风格（背景 #F5F5F7、白卡片、蓝色强调），可切换深色
 
 ## 数据
 
@@ -36,7 +36,7 @@
 ## 架构
 
 ```
-app/src/main/java/dev/dariondong/railwaypanorama/
+app/src/main/java/dev/dariondong/railtrail/
   data/       JSON 加载、数据模型（线路、车站、车次、径路、站到站查询）
   ui/         ViewModel、首页、我的、四栏导航、原生地图、搜索、车次/车站/站到站面板
   util/       北京时间、日期、距离与方位计算

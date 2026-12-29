@@ -1,4 +1,4 @@
-package dev.dariondong.railwaypanorama.ui
+package dev.dariondong.railtrail.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -36,8 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.dariondong.railwaypanorama.data.Place
-import dev.dariondong.railwaypanorama.util.cst
+import dev.dariondong.railtrail.data.Place
+import dev.dariondong.railtrail.util.cst
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -77,10 +77,10 @@ fun MeTab(
     ) {
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AppLogo(46.dp, ui)
+                AppLogo(44.dp, ui)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("中国铁路全景", color = ui.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("轨途", color = ui.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("离线铁路时刻与列车运行地图 · v$version", color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

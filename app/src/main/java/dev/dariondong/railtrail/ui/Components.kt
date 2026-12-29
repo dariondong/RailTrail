@@ -1,6 +1,6 @@
-package dev.dariondong.railwaypanorama.ui
+package dev.dariondong.railtrail.ui
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,21 +24,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.dariondong.railwaypanorama.data.BoardRow
-import dev.dariondong.railwaypanorama.data.Model
-import dev.dariondong.railwaypanorama.util.cst
-import dev.dariondong.railwaypanorama.util.dayStartMs
-import dev.dariondong.railwaypanorama.util.fmtClock
+import dev.dariondong.railtrail.data.BoardRow
+import dev.dariondong.railtrail.R
+import dev.dariondong.railtrail.data.Model
+import dev.dariondong.railtrail.util.cst
+import dev.dariondong.railtrail.util.dayStartMs
+import dev.dariondong.railtrail.util.fmtClock
 
 @Composable
 fun TrainBadge(code: String, cls: Char, theme: RpTheme, ui: UiColors, big: Boolean = false) {
@@ -203,20 +202,13 @@ fun TimeText(minutes: Int, ui: UiColors, color: Color = ui.text, size: Int = 12)
 
 @Composable
 fun AppLogo(size: Dp, ui: UiColors) {
-    // Exact artwork of the web page's inline SVG logo (viewBox 0 0 64 64).
-    Canvas(Modifier.size(size).clip(RoundedCornerShape(size * 14f / 64f)).background(ui.logoBg)) {
-        val s = this.size.width / 64f
-        val p1 = Path().apply {
-            moveTo(10 * s, 46 * s)
-            cubicTo(24 * s, 30 * s, 38 * s, 26 * s, 54 * s, 19 * s)
-        }
-        drawPath(p1, ui.railHsr, style = Stroke(width = 5 * s, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-        val p2 = Path().apply {
-            moveTo(10 * s, 54 * s)
-            cubicTo(26 * s, 42 * s, 40 * s, 40 * s, 54 * s, 33 * s)
-        }
-        drawPath(p2, ui.muted.copy(alpha = 0.6f), style = Stroke(width = 3 * s, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-        drawCircle(Color(0xFFFF4D4F), radius = 7 * s, center = Offset(37 * s, 27 * s))
-    }
+    // Original RailTrail mark: a front-facing train on a deep teal tile.
+    Image(
+        painter = painterResource(R.drawable.ic_logo),
+        contentDescription = "轨途",
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 14f / 64f)),
+    )
 }
 
