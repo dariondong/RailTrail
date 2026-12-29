@@ -55,7 +55,7 @@ fun TrainBadge(
     val bg = Color(trainColor(cls, theme))
     val fg = if (theme == RpTheme.LIGHT) Color.White else Color(0xFF111111)
     val shape = RoundedCornerShape(5.dp)
-    val sizeModifier = if (width != null) Modifier.width(width) else Modifier.widthIn(min = if (big) 46.dp else 40.dp)
+    val sizeModifier = if (width != null) Modifier.widthIn(min = width) else Modifier.widthIn(min = if (big) 46.dp else 40.dp)
     Box(
         Modifier
             .then(sizeModifier)
