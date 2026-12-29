@@ -212,6 +212,14 @@ fun RootScreen(vm: RailwayViewModel) {
                             onSearchOpenChange = { searchOpen = it },
                             onPickSearch = handlePick,
                             onOpenOd = { tab = AppTab.OD },
+                            onOdFromStation = { i ->
+                                vm.odStartFromStation(i)
+                                tab = AppTab.OD
+                            },
+                            onOdToStation = { i ->
+                                vm.odEndAtStation(i)
+                                tab = AppTab.OD
+                            },
                             onAbout = { showAbout = true },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -318,6 +326,8 @@ private fun MapTab(
     onSearchOpenChange: (Boolean) -> Unit,
     onPickSearch: (SearchItem) -> Unit,
     onOpenOd: () -> Unit,
+    onOdFromStation: (Int) -> Unit,
+    onOdToStation: (Int) -> Unit,
     onAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -328,42 +338,54 @@ private fun MapTab(
                 val compact = maxWidth < 720.dp
                 val maxH = maxHeight
 
-                StatsCard(
-                    vm = vm,
-                    ui = ui,
-                    compact = compact,
-                    onAbout = onAbout,
-                    modifier = if (compact) {
-                        Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 154.dp).width(260.dp)
-                    } else {
-                        Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp).width(252.dp)
-                    },
-                )
-
                 val kind = when {
                     vm.selectedTrain != null -> 1
                     vm.selectedStation != null -> 2
                     vm.od.open -> 3
                     else -> 0
                 }
+
+                // Keep the map readable: hide the statistics card while a detail
+                // sheet is open, exactly like the web version does on phones.
+                if (kind == 0) {
+                    StatsCard(
+                        vm = vm,
+                        ui = ui,
+                        compact = compact,
+                        onAbout = onAbout,
+                        modifier = if (compact) {
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 8.dp, bottom = 104.dp)
+                                .width(if (vm.statsExpanded) 260.dp else 178.dp)
+                        } else {
+                            Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp).width(252.dp)
+                        },
+                    )
+                }
+
                 if (kind != 0) {
                     val panelModifier: Modifier = if (compact) {
                         if (kind == 3) {
                             val h = (maxH - 264.dp).coerceAtLeast(240.dp)
-                            Modifier.align(Alignment.TopStart).padding(start = 8.dp, end = 8.dp, top = 112.dp).fillMaxWidth().height(h)
+                            Modifier.align(Alignment.TopStart).padding(start = 8.dp, end = 8.dp, top = 96.dp).fillMaxWidth().height(h)
                         } else {
-                            Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 146.dp).fillMaxWidth().heightIn(max = maxH * 0.46f)
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(start = 8.dp, end = 8.dp, bottom = 106.dp)
+                                .fillMaxWidth()
+                                .heightIn(max = maxH * 0.36f)
                         }
                     } else {
                         if (kind == 3) {
-                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 112.dp).width(420.dp).height((maxH - 260.dp).coerceAtLeast(300.dp))
+                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 96.dp).width(420.dp).height((maxH - 260.dp).coerceAtLeast(300.dp))
                         } else {
-                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 112.dp).width(380.dp).heightIn(max = (maxH - 260.dp).coerceAtLeast(300.dp))
+                            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 96.dp).width(380.dp).heightIn(max = (maxH - 260.dp).coerceAtLeast(300.dp))
                         }
                     }
                     when (kind) {
                         1 -> TrainPanel(vm, ui, panelModifier)
-                        2 -> StationPanel(vm, ui, panelModifier)
+                        2 -> StationPanel(vm, ui, panelModifier, onOdFrom = onOdFromStation, onOdTo = onOdToStation)
                         3 -> OdPanel(vm, ui, panelModifier)
                     }
                 }
@@ -454,15 +476,17 @@ private fun TopBar(
             shadowElevation = 8.dp,
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppLogo(if (compact) 28.dp else 34.dp, ui)
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("轨途", color = ui.text, fontSize = if (compact) 16.sp else 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(badge, color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!compact) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppLogo(34.dp, ui)
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("轨途", color = ui.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(badge, color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
+                    Spacer(Modifier.height(6.dp))
                 }
-                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SearchBox(
                         vm = vm,
@@ -662,6 +686,7 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
     val dayNum = c.dayNum
     val context = LocalContext.current
     val liveNow = vm.live && vm.playing && abs(vm.timeMs - System.currentTimeMillis()) < 5000
+    var showSpeeds by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier,
@@ -723,6 +748,16 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
                     ui,
                     color = if (liveNow) ui.ok else ui.muted,
                 )
+                if (compact) {
+                    Spacer(Modifier.width(5.dp))
+                    SmallButton(
+                        text = speedLabel(vm.speed) + " ▾",
+                        onClick = { showSpeeds = !showSpeeds },
+                        ui = ui,
+                        selected = showSpeeds,
+                        height = 30.dp,
+                    )
+                }
                 if (!compact) {
                     Spacer(Modifier.width(8.dp))
                     SpeedRow(vm, ui, compact = false)
@@ -748,9 +783,9 @@ private fun TimeBar(vm: RailwayViewModel, ui: UiColors, compact: Boolean, modifi
                     }, ui)
                 }
             }
-            if (compact) {
+            if (compact && showSpeeds) {
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SpeedRow(vm, ui, compact = true)
+                    SpeedRow(vm, ui, compact = true) { showSpeeds = false }
                 }
             }
             Slider(
@@ -818,7 +853,7 @@ private fun CircleButton(text: String, ui: UiColors, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SpeedRow(vm: RailwayViewModel, ui: UiColors, compact: Boolean) {
+private fun SpeedRow(vm: RailwayViewModel, ui: UiColors, compact: Boolean, onPick: () -> Unit = {}) {
     val extra = vm.speed !in SPEEDS
     Row(
         Modifier
@@ -828,9 +863,12 @@ private fun SpeedRow(vm: RailwayViewModel, ui: UiColors, compact: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (s in SPEEDS) {
-            SpeedChip(speedLabel(s), vm.speed == s, ui) { vm.changeSpeed(s) }
+            SpeedChip(speedLabel(s), vm.speed == s, ui) {
+                vm.changeSpeed(s)
+                onPick()
+            }
         }
-        if (extra) SpeedChip("${vm.speed}×", true, ui) { }
+        if (extra) SpeedChip("${vm.speed}×", true, ui) { onPick() }
     }
 }
 
@@ -883,7 +921,7 @@ private fun AboutDialog(vm: RailwayViewModel, ui: UiColors, onDismiss: () -> Uni
                 )
                 AboutHeading("功能", ui)
                 Text(
-                    "在地图上查看任意时刻全部旅客列车；拖动时间轴或选择日期时间，查看过去/未来某一时刻的列车分布，支持 1×～3600× 快进播放；搜索车次、车站（支持拼音首字母），查看经停站时刻、当前状态并回放全程；点击车站查看当日经停车次；站到站查询直达与换乘方案；按线路日均通过列车数着色，一眼看出繁忙干线。",
+                    "首页可设置常用车站或城市：优先显示当前停靠车辆及各自的发车倒计时，没有停靠车辆时显示下一辆的到站倒计时；下方是接下来从该站出发的车次和此刻在途列车的车种统计。全景页可查看任意时刻全部旅客列车：拖动时间轴或选择日期时间，支持 1×～3600× 快进播放；搜索车次、车站（支持拼音首字母），查看经停站时刻、当前状态并回放全程；点击车站查看当日经停车次；按线路日均通过列车数着色。站到站页查询直达与换乘方案。",
                     color = ui.text, fontSize = 12.sp, lineHeight = 19.sp,
                 )
                 Text(

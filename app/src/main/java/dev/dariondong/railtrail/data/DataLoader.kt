@@ -131,10 +131,10 @@ object DataLoader {
                             var prevLat = 0.0
                             var localCum = 0.0
                             while (r.hasNext()) {
-                                x += r.nextInt()
-                                y += r.nextInt()
-                                val lon = x.toDouble() / q
-                                val lat = y.toDouble() / q
+                                x += r.nextInt().toLong()
+                                y += r.nextInt().toLong()
+                                val lon = x.toDouble() / q.toDouble()
+                                val lat = y.toDouble() / q.toDouble()
                                 if (n > 0) localCum += haversine(prevLon, prevLat, lon, lat)
                                 lons.add(lon.toFloat())
                                 lats.add(lat.toFloat())

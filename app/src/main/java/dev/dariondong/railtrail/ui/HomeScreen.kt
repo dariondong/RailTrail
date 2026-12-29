@@ -52,7 +52,7 @@ import java.text.NumberFormat
 private const val HOME_WINDOW_MS = 24 * 60 * 60 * 1000L
 
 @Composable
-private fun rememberNow(intervalMs: Long = 30_000L): Long {
+private fun rememberNow(intervalMs: Long = 1_000L): Long {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -108,6 +108,14 @@ private fun relativeText(ms: Long): String {
 
 private fun nf(n: Int): String = NumberFormat.getIntegerInstance().format(n)
 
+private fun BoardRow.eventTime(): Long = if (k == 0) dep else arr
+
+private fun BoardRow.isDwelling(now: Long): Boolean =
+    k != t.n - 1 && dep > arr && arr <= now && now < dep
+
+private fun sameStationStop(a: BoardRow, b: BoardRow): Boolean =
+    a.t === b.t && a.day == b.day && a.station == b.station && a.k == b.k
+
 @Composable
 fun HomeTab(
     vm: RailwayViewModel,
@@ -129,20 +137,31 @@ fun HomeTab(
     val focusManager = LocalFocusManager.current
     var picker by remember { mutableStateOf(false) }
 
-    val todayRows = remember(m, homePlace, c.dayNum) {
+    val allRows = remember(m, homePlace, c.dayNum) {
         if (homePlace == null) emptyList()
         else {
             val indices = homePlace.set
             if (indices.isEmpty()) emptyList()
-            else listOf(c.dayNum, c.dayNum + 1)
-                .flatMap { d -> computeBoardRows(m, indices, d) }
-                .filter { it.k != it.t.n - 1 }
-                .sortedBy { it.dep }
+            else listOf(c.dayNum, c.dayNum + 1).flatMap { d -> computeBoardRows(m, indices, d) }
         }
     }
-    val upcomingAll = todayRows.filter { it.dep >= now && it.dep <= now + HOME_WINDOW_MS }
-    val hero = upcomingAll.firstOrNull()
-    val upcoming = upcomingAll.drop(if (hero != null) 1 else 0).take(8)
+    // Trains that are already standing at the chosen station/city and have not
+    // departed yet. All of them are shown, each with its own departure timer.
+    val dwelling = allRows.filter { it.isDwelling(now) }.sortedBy { it.dep }
+    // When nothing is standing there, show the next train due to arrive.
+    val nextArrival = if (dwelling.isEmpty()) {
+        allRows.filter { it.eventTime() >= now && it.eventTime() <= now + HOME_WINDOW_MS }
+            .minByOrNull { it.eventTime() }
+    } else null
+    val upcomingDepartures = allRows
+        .filter { it.k != it.t.n - 1 && it.dep >= now && it.dep <= now + HOME_WINDOW_MS }
+        .sortedBy { it.dep }
+    val upcoming = upcomingDepartures
+        .filterNot { r ->
+            dwelling.any { sameStationStop(it, r) } ||
+                (nextArrival != null && sameStationStop(nextArrival, r))
+        }
+        .take(8)
 
     val (inServiceCounts, inServiceTotal) = remember(m, now / 60000) {
         val arr = IntArray(10)
@@ -238,15 +257,23 @@ fun HomeTab(
                     },
                 )
             } else {
-                HeroNextCard(
+                StationStatusCard(
                     vm = vm,
                     ui = ui,
                     theme = theme,
-                    row = hero,
+                    dwelling = dwelling,
+                    nextArrival = nextArrival,
                     now = now,
                     today = c.dayNum,
-                    onOpen = { r ->
-                        vm.setTime(r.dep - 60000L)
+                    onOpenDwelling = { r ->
+                        vm.setTime(now)
+                        vm.selectTrain(r.t, r.day, fly = false)
+                        val st = m.stations[r.station]
+                        if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
+                        onOpenMap()
+                    },
+                    onOpenArrival = { r ->
+                        vm.setTime(r.eventTime() - 60000L)
                         vm.selectTrain(r.t, r.day, fly = false)
                         val st = m.stations[r.station]
                         if (st.lon != null && st.lat != null) vm.flyTo(st.lon, st.lat, max(vm.camera.zoom, 8.0))
@@ -279,7 +306,7 @@ fun HomeTab(
                     Text(
                         text = when {
                             homePlace == null -> "设置常用车站后，这里显示接下来从那里出发的车次。"
-                            hero == null -> "未来 24 小时，这里没有更多车次。"
+                            dwelling.isEmpty() && nextArrival == null -> "未来 24 小时，这里没有到站或发车车次。"
                             else -> "未来 24 小时，没有更多从常用车站出发的车次。"
                         },
                         color = ui.muted,
@@ -400,12 +427,12 @@ private fun SetupStationCard(ui: UiColors, onPick: () -> Unit, onPopular: (Strin
         border = BorderStroke(1.dp, ui.border),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("下一趟车", color = ui.muted, fontSize = 12.sp)
+            Text("站内动态", color = ui.muted, fontSize = 12.sp)
             Spacer(Modifier.height(4.dp))
             Text("先设置一个常用车站", color = ui.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text(
-                "可以是单个车站，也可以是一座城市。设置后，首页会显示接下来从这里出发的车次和倒计时。",
+                "可以是单个车站，也可以是一座城市。设置后，首页会显示当前停靠车辆的发车倒计时；没有停靠车辆时，显示下一辆的到站倒计时。",
                 color = ui.muted,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -425,16 +452,17 @@ private fun SetupStationCard(ui: UiColors, onPick: () -> Unit, onPopular: (Strin
 }
 
 @Composable
-private fun HeroNextCard(
+private fun StationStatusCard(
     vm: RailwayViewModel,
     ui: UiColors,
     theme: RpTheme,
-    row: BoardRow?,
+    dwelling: List<BoardRow>,
+    nextArrival: BoardRow?,
     now: Long,
     today: Int,
-    onOpen: (BoardRow) -> Unit,
+    onOpenDwelling: (BoardRow) -> Unit,
+    onOpenArrival: (BoardRow) -> Unit,
 ) {
-    val m = vm.model ?: return
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = ui.cardSolid,
@@ -443,73 +471,179 @@ private fun HeroNextCard(
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("下一趟车", color = ui.muted, fontSize = 12.sp)
+                Text(
+                    when {
+                        dwelling.isNotEmpty() -> "停靠车辆"
+                        nextArrival != null -> "下一辆"
+                        else -> "站内动态"
+                    },
+                    color = ui.muted,
+                    fontSize = 12.sp,
+                )
                 Spacer(Modifier.weight(1f))
-                if (row != null) {
-                    val soon = row.dep - now < 60 * 60 * 1000L
-                    Box(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(if (soon) ui.active else ui.input)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            if (soon) "即将发车" else "今日开行",
-                            color = if (soon) ui.accent else ui.muted,
-                            fontSize = 10.sp,
+                when {
+                    dwelling.size > 1 -> StatusChip("${dwelling.size} 列停靠", ui)
+                    dwelling.size == 1 -> StatusChip("停靠中", ui)
+                    nextArrival != null -> StatusChip(if (nextArrival.k == 0) "即将发车" else "即将到达", ui)
+                }
+            }
+            if (dwelling.isNotEmpty()) {
+                for ((index, row) in dwelling.withIndex()) {
+                    if (index > 0) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                                .height(1.dp)
+                                .background(ui.border.copy(alpha = 0.7f))
                         )
                     }
+                    DwellingRow(vm, ui, theme, row, now, onOpenDwelling)
                 }
-            }
-            if (row == null) {
-                Spacer(Modifier.height(6.dp))
-                Text("未来 24 小时没有从常用车站出发的车次。", color = ui.muted, fontSize = 12.sp)
-                return@Column
-            }
-            val t = row.t
-            val station = m.stations[row.station]
-            val s0 = m.stations[t.st[0]].name
-            val s1 = m.stations[t.st[t.n - 1]].name
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TrainBadge(t.code, t.cls, theme, ui, big = true)
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("$s0 → $s1", color = ui.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${dayLabel(row.dep, today)} ${fmtClock(cst(row.dep).minutes)} · ${station.name}发车",
-                        color = ui.muted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(countdownClock(row.dep - now), color = ui.accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(6.dp))
-                Text("后发车", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
-                Spacer(Modifier.weight(1f))
+            } else if (nextArrival != null) {
+                NextArrivalBody(vm, ui, theme, nextArrival, now, today, onOpenArrival)
+            } else {
                 Text(
-                    "查看车次 ›",
-                    color = ui.accent,
+                    "未来 24 小时没有到站或发车车次。",
+                    color = ui.muted,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onOpen(row) }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val via = row.k - 1
-                InfoChip(TRAIN_CLASS_NAMES[t.cls] ?: "旅客列车", ui)
-                InfoChip("第 ${row.k + 1} 站", ui)
-                InfoChip("全程 ${fmtDur(t.end - t.start)}", ui)
-            }
         }
+    }
+}
+
+@Composable
+private fun StatusChip(text: String, ui: UiColors) {
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .background(ui.active)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(text, color = ui.accent, fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun DwellingRow(
+    vm: RailwayViewModel,
+    ui: UiColors,
+    theme: RpTheme,
+    row: BoardRow,
+    now: Long,
+    onOpen: (BoardRow) -> Unit,
+) {
+    val m = vm.model ?: return
+    val t = row.t
+    val station = m.stations[row.station]
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onOpen(row) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TrainBadge(t.code, t.cls, theme, ui)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name}",
+                color = ui.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${station.name} · ${fmtClock(cst(row.dep).minutes)} 发车",
+                color = ui.muted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "停靠中 · 查看车次 ›",
+                color = ui.accent,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                countdownClock(row.dep - now),
+                color = ui.accent,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text("后发车", color = ui.muted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun NextArrivalBody(
+    vm: RailwayViewModel,
+    ui: UiColors,
+    theme: RpTheme,
+    row: BoardRow,
+    now: Long,
+    today: Int,
+    onOpen: (BoardRow) -> Unit,
+) {
+    val m = vm.model ?: return
+    val t = row.t
+    val station = m.stations[row.station]
+    val event = row.eventTime()
+    val origin = row.k == 0
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TrainBadge(t.code, t.cls, theme, ui, big = true)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name}",
+                color = ui.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${dayLabel(event, today)} ${fmtClock(cst(event).minutes)} · ${station.name}${if (origin) "发车" else "到达"}",
+                color = ui.muted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(countdownClock(event - now), color = ui.accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(6.dp))
+        Text(if (origin) "后发车" else "后到达", color = ui.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+        Spacer(Modifier.weight(1f))
+        Text(
+            "查看车次 ›",
+            color = ui.accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onOpen(row) }
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+        )
+    }
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        InfoChip(TRAIN_CLASS_NAMES[t.cls] ?: "旅客列车", ui)
+        InfoChip("第 ${row.k + 1} 站", ui)
+        InfoChip("全程 ${fmtDur(t.end - t.start)}", ui)
     }
 }
 

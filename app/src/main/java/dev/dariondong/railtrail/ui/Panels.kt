@@ -338,7 +338,13 @@ private fun Tag(text: String, ui: UiColors) {
 }
 
 @Composable
-fun StationPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier) {
+fun StationPanel(
+    vm: RailwayViewModel,
+    ui: UiColors,
+    modifier: Modifier = Modifier,
+    onOdFrom: (Int) -> Unit = { vm.odStartFromStation(it) },
+    onOdTo: (Int) -> Unit = { vm.odEndAtStation(it) },
+) {
     val m = vm.model ?: return
     val si = vm.selectedStation ?: return
     val s = m.stations[si]
@@ -369,8 +375,8 @@ fun StationPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifi
                 )
                 MutedText("$dayStr 共 ${rows.size} 趟（点击车次查看）", ui, 12, Modifier.padding(top = 2.dp))
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SmallButton("从这里出发", { vm.odStartFromStation(si) }, ui)
-                    SmallButton("到这里", { vm.odEndAtStation(si) }, ui)
+                    SmallButton("从这里出发", { onOdFrom(si) }, ui)
+                    SmallButton("到这里", { onOdTo(si) }, ui)
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
