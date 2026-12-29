@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import dev.dariondong.railtrail.R
 import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.data.Train
 import dev.dariondong.railtrail.util.WEEKDAYS
@@ -31,7 +32,7 @@ object ShareCard {
         val m = vm.model ?: return
         val t = vm.selectedTrain ?: return
         try {
-            val bitmap = render(m, t, vm.selectedDay, vm.selectedLeg, vm.timeMs)
+            val bitmap = render(context, m, t, vm.selectedDay, vm.selectedLeg, vm.timeMs)
             val dir = File(context.cacheDir, "share").apply { mkdirs() }
             val file = File(dir, "RailTrail-${t.code}-${dateOfDayNum(vm.selectedDay)}.png")
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -50,7 +51,7 @@ object ShareCard {
         }
     }
 
-    private fun render(m: Model, t: Train, day: Int, leg: IntArray?, now: Long): Bitmap {
+    private fun render(context: Context, m: Model, t: Train, day: Int, leg: IntArray?, now: Long): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val bg = 0xFFEEF2F6.toInt()
@@ -123,10 +124,16 @@ object ShareCard {
         c.drawRoundRect(RectF(40f, 40f, W - 40f, H - 40f), 48f, 48f, fill)
 
         // Brand
-        fill.color = accent
-        c.drawRoundRect(RectF(80f, 80f, 160f, 160f), 22f, 22f, fill)
-        val brandMark = textPaint(50f, 0xFFFFFFFF.toInt(), bold = true)
-        drawCentered(c, "R", 120f, 120f, brandMark)
+        val logo = context.getDrawable(R.drawable.ic_logo)
+        if (logo != null) {
+            logo.setBounds(80, 80, 160, 160)
+            logo.draw(c)
+        } else {
+            fill.color = accent
+            c.drawRoundRect(RectF(80f, 80f, 160f, 160f), 22f, 22f, fill)
+            val brandMark = textPaint(50f, 0xFFFFFFFF.toInt(), bold = true)
+            drawCentered(c, "R", 120f, 120f, brandMark)
+        }
         c.drawText("RailTrail", 184f, 130f, textPaint(42f, ink, bold = true))
         val tag = textPaint(20f, faint, bold = true)
         tag.textAlign = Paint.Align.RIGHT

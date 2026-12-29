@@ -106,6 +106,13 @@ if tap_by_text "车次、车站" any; then
   fi
   shot 05-train-from-home.png
   capture_ui screens/ui-train-from-home.xml
+  # Expand and collapse the timetable.
+  if tap_by_text "展开时刻表" any; then
+    sleep 1
+    shot 05e-panel-expanded.png
+    capture_ui screens/ui-panel-expanded.xml
+    if tap_by_text "收起时刻表" any; then sleep 1; fi
+  fi
   # Generate a share card and open the system share sheet.
   if tap_by_text "分享" any; then
     sleep 3

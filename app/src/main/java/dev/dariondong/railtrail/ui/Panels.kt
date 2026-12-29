@@ -342,28 +342,25 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     enabled = existingSubscription != null || rel <= t.end,
                 )
                 SmallButton("跟随", { vm.toggleFollow() }, ui, selected = vm.follow)
-                SmallButton("全程", { vm.stopFollowAndFit(t) }, ui)
-                SmallButton(
-                    text = "${vm.playbackSpeed}×",
-                    onClick = {
-                        vm.changePlaybackSpeed(
-                            when (vm.playbackSpeed) {
-                                60 -> 240
-                                240 -> 900
-                                else -> 60
-                            }
-                        )
-                    },
-                    ui = ui,
-                )
-                SmallButton(
-                    text = if (vm.trainPanelExpanded) "收起时刻表" else "展开时刻表",
-                    onClick = { vm.toggleTrainPanelExpanded() },
-                    ui = ui,
-                    selected = vm.trainPanelExpanded,
-                )
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
+            Row(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("经停站", color = ui.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (vm.trainPanelExpanded) "收起时刻表" else "展开时刻表",
+                    color = ui.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { vm.toggleTrainPanelExpanded() }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
             val listState = rememberLazyListState()
             LaunchedEffect(t, day, cur, next) {
                 val idx = when {

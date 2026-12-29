@@ -59,7 +59,7 @@ object SubscriptionNotifier {
 class SubscriptionService : Service() {
     companion object {
         const val ACTION_REFRESH = "dev.dariondong.railtrail.SUBSCRIPTION_REFRESH"
-        private const val CHANNEL_ID = "rail_subscription_progress"
+        private const val CHANNEL_ID = "rail_subscription_live"
         private const val FALLBACK_ID = 0x7A11
         private const val UPDATE_MS = 5_000L
 
@@ -228,7 +228,7 @@ class SubscriptionService : Service() {
             .setShowWhen(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setColor(0xFF12B7F5.toInt())
             .setContentIntent(pi)
             // Android 16 Live Updates / status-bar chip. These are no-ops on
@@ -286,7 +286,7 @@ class SubscriptionService : Service() {
             .setShowWhen(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setColor(0xFF12B7F5.toInt())
             .setContentIntent(pi)
             .setRequestPromotedOngoing(true)
@@ -299,9 +299,9 @@ class SubscriptionService : Service() {
         val ch = NotificationChannel(
             CHANNEL_ID,
             "车次订阅",
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "订阅车次的行程进度"
+            description = "订阅车次与中转行程的进度（实时活动）"
             setShowBadge(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
