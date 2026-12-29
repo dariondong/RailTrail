@@ -97,6 +97,7 @@ val LIGHT_MAP_COLORS = MapColors(
 )
 
 val TRAIN_COLORS: Map<Char, Pair<Int, Int>> = mapOf(
+    'X' to (argb(255, 196, 181, 253) to argb(255, 124, 58, 237)),
     'G' to (argb(255, 255, 77, 79) to argb(255, 224, 36, 36)),
     'C' to (argb(255, 255, 133, 192) to argb(255, 214, 51, 132)),
     'D' to (argb(255, 255, 169, 64) to argb(255, 230, 119, 0)),
@@ -104,6 +105,8 @@ val TRAIN_COLORS: Map<Char, Pair<Int, Int>> = mapOf(
     'T' to (argb(255, 255, 214, 102) to argb(255, 191, 144, 0)),
     'K' to (argb(255, 115, 209, 61) to argb(255, 55, 150, 30)),
     'S' to (argb(255, 54, 207, 201) to argb(255, 12, 140, 140)),
+    'N' to (argb(255, 125, 211, 252) to argb(255, 3, 105, 161)),
+    'V' to (argb(255, 253, 186, 116) to argb(255, 194, 65, 12)),
     'Y' to (argb(255, 149, 222, 100) to argb(255, 80, 160, 40)),
     'L' to (argb(255, 211, 173, 247) to argb(255, 150, 100, 200)),
     'O' to (argb(255, 191, 191, 191) to argb(255, 110, 110, 110)),
@@ -113,33 +116,39 @@ fun trainColor(cls: Char, theme: RpTheme): Int =
     (TRAIN_COLORS[cls] ?: TRAIN_COLORS['O']!!).let { if (theme == RpTheme.LIGHT) it.second else it.first }
 
 val TRAIN_CLASS_NAMES: Map<Char, String> = mapOf(
+    'X' to "高速动车组",
     'G' to "高速动车组",
-    'C' to "城际动车组",
+    'T' to "高速动车组",
+    'K' to "高速动车组",
     'D' to "动车组",
-    'Z' to "直达特快",
-    'T' to "特快",
-    'K' to "快速",
+    'C' to "城际动车组",
     'S' to "市郊列车",
+    'Z' to "直达特快",
+    'N' to "特快",
+    'V' to "快速",
     'Y' to "旅游列车",
     'L' to "临时客车",
     'O' to "普快/普客",
 )
 
 val TRAIN_CLASS_SHORT: Map<Char, String> = mapOf(
-    'G' to "高铁",
-    'C' to "城际",
-    'D' to "动车",
-    'Z' to "直达",
-    'T' to "特快",
-    'K' to "快速",
-    'S' to "市郊",
-    'Y' to "旅游",
-    'L' to "临客",
-    'O' to "普客",
+    'X' to "新",
+    'G' to "高",
+    'T' to "特",
+    'K' to "快",
+    'D' to "动",
+    'C' to "城",
+    'S' to "市",
+    'Z' to "直",
+    'N' to "特",
+    'V' to "快",
+    'Y' to "游",
+    'L' to "临",
+    'O' to "普",
 )
 
 val LABEL_PRIORITY: Map<Char, Int> = mapOf(
-    'G' to 9, 'D' to 8, 'C' to 6, 'Z' to 7, 'T' to 6, 'K' to 5, 'O' to 3, 'S' to 3, 'Y' to 2, 'L' to 2,
+    'X' to 10, 'G' to 9, 'T' to 8, 'D' to 8, 'K' to 7, 'C' to 6, 'Z' to 7, 'N' to 6, 'V' to 5, 'O' to 3, 'S' to 3, 'Y' to 2, 'L' to 2,
 )
 
 class UiColors(

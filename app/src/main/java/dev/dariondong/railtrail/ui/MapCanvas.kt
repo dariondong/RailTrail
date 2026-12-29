@@ -465,8 +465,8 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
             strokeCap = Paint.Cap.ROUND
         }
     }
-    val dotBuffers = remember { Array(10) { FloatArray(40000) } }
-    val dotCounts = remember { IntArray(10) }
+    val dotBuffers = remember { Array(dev.dariondong.railtrail.data.Model.CLASS_ORDER.size) { FloatArray(40000) } }
+    val dotCounts = remember { IntArray(dev.dariondong.railtrail.data.Model.CLASS_ORDER.size) }
     val buildRequest = remember { mutableStateOf(0) }
     val cacheVersion = remember { mutableStateOf(0) }
     val densityValue = LocalDensity.current.density

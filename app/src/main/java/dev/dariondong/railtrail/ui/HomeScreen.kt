@@ -275,7 +275,7 @@ fun HomeTab(
     val activeJourneys = vm.journeys.filter { it.endMs > now }.sortedBy { it.startMs }
 
     val (inServiceCounts, inServiceTotal) = remember(m, now / 60000) {
-        val arr = IntArray(10)
+        val arr = IntArray(Model.CLASS_ORDER.size)
         var total = 0
         m.forEachActiveRun(now, null) { t, _, _ ->
             arr[Model.classIndex(t.cls)]++

@@ -707,11 +707,11 @@ class Model(
         val ACCEL_MIN = mapOf(
             'G' to 4.0, 'C' to 3.0, 'D' to 3.5, 'Z' to 3.0, 'T' to 3.0, 'K' to 2.5,
         )
-        val CLASS_ORDER = charArrayOf('G', 'D', 'C', 'Z', 'T', 'K', 'O', 'S', 'Y', 'L')
+        val CLASS_ORDER = charArrayOf('X', 'G', 'T', 'K', 'D', 'C', 'S', 'Z', 'N', 'V', 'Y', 'L', 'O')
         private val CLASS_INDEX = HashMap<Char, Int>().also { m ->
             CLASS_ORDER.forEachIndexed { i, c -> m[c] = i }
         }
-        fun classIndex(c: Char): Int = CLASS_INDEX[c] ?: 6
+        fun classIndex(c: Char): Int = CLASS_INDEX[c] ?: CLASS_INDEX['O'] ?: 0
     }
 }
 

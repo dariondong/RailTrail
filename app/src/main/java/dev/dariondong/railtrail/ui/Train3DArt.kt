@@ -581,6 +581,18 @@ private fun ellipsePath(pr: Projector, cx: Float, cy: Float, cz: Float, rx: Floa
 private fun buildCars(cls: Char): List<CarSpec> {
     val cars = ArrayList<CarSpec>()
     when (cls) {
+        'X', 'T', 'K' -> {
+            val accent = when (cls) {
+                'X' -> Rgb.hex(0x7C3AED)
+                'T' -> Rgb.hex(0xC79B00)
+                else -> Rgb.hex(0x2E9B31)
+            }
+            cars.add(
+                CarSpec('G', 0f, 22.2f, 4.35f, 1.15f, 3.92f, 1.66f, 0f,
+                    Rgb.hex(0xEEF2F6), Rgb.hex(0xD9E0E8), Rgb.hex(0x2E3743),
+                    accent, accent)
+            )
+        }
         'G' -> cars.add(
             CarSpec('G', 0f, 22.2f, 4.35f, 1.15f, 3.92f, 1.66f, 0f,
                 Rgb.hex(0xEEF2F6), Rgb.hex(0xD9E0E8), Rgb.hex(0x2E3743),

@@ -64,7 +64,7 @@ class FrameData(initialCapacity: Int = 16000) {
     var moving = BooleanArray(initialCapacity)
     var speeds = DoubleArray(initialCapacity)
     var dists = DoubleArray(initialCapacity)
-    val counts = IntArray(10)
+    val counts = IntArray(Model.CLASS_ORDER.size)
 
     fun ensure(extra: Int) {
         if (n + extra <= capacity) return
@@ -123,7 +123,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var fontScale by mutableStateOf(prefs.getFloat("fontScale", 1f).coerceIn(0.85f, 1.35f))
     var traffic by mutableStateOf(false)
     var labels by mutableStateOf(prefs.getBoolean("labels", true))
-    var filters by mutableStateOf(BooleanArray(10) { true })
+    var filters by mutableStateOf(BooleanArray(Model.CLASS_ORDER.size) { true })
     var statsExpanded by mutableStateOf(false)
 
     var camera by mutableStateOf(MapCamera())
@@ -952,7 +952,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun soloFilter(c: Char) {
-        val copy = BooleanArray(10) { false }
+        val copy = BooleanArray(Model.CLASS_ORDER.size) { false }
         copy[Model.classIndex(c)] = true
         filters = copy
         dirty = true
