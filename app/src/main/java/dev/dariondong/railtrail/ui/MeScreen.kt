@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -322,6 +323,17 @@ private fun ProfileDialog(vm: RailwayViewModel, ui: UiColors, onDismiss: () -> U
                     onValueChange = { name = it.take(24) },
                     label = { Text("用户名") },
                     singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = ui.text,
+                        unfocusedTextColor = ui.text,
+                        focusedLabelColor = ui.accent,
+                        unfocusedLabelColor = ui.muted,
+                        cursorColor = ui.accent,
+                        focusedBorderColor = ui.accent,
+                        unfocusedBorderColor = ui.border,
+                        focusedContainerColor = ui.input,
+                        unfocusedContainerColor = ui.input,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
