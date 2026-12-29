@@ -400,6 +400,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         // (train position, station or route). Do not overwrite it with the
         // country-wide default view when the map tab is opened for the first time.
         if (selectedTrain != null || selectedStation != null) {
+            flyJob?.cancel()
             val train = selectedTrain
             if (train != null) {
                 val rel = (currentT - dayStartMs(selectedDay)) / 60000.0
