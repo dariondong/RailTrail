@@ -1315,9 +1315,9 @@ private fun OdTransferRow(
         }
         val liveStage = when {
             now < o.dep -> null
-            now < o.a.arr -> "当前：第一程 ${o.a.code} 运行中"
+            now < o.a.arr -> "当前：第一程 ${o.a.t.code} 运行中"
             now < o.b.dep -> "当前：换乘中 · $xName · 等待 ${fmtDur(o.wait)}"
-            now < o.b.arr -> "当前：第二程 ${o.b.code} 运行中"
+            now < o.b.arr -> "当前：第二程 ${o.b.t.code} 运行中"
             else -> null
         }
         if (liveStage != null) {
