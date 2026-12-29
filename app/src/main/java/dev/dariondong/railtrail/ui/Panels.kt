@@ -1286,14 +1286,15 @@ private fun OdTransferRow(
             }
             Text("全程 ${fmtDur(o.dur)}", color = ui.muted, fontSize = 11.sp)
             Spacer(Modifier.width(8.dp))
+            val past = o.arr < now
             Text(
-                if (journeySubscribed) "已订阅" else "订阅全程",
-                color = if (journeySubscribed) ui.muted else ui.accent,
+                if (past) "已结束" else if (journeySubscribed) "已订阅" else "订阅全程",
+                color = if (past || journeySubscribed) ui.muted else ui.accent,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable { if (!journeySubscribed) onSubscribeJourney() }
+                    .clickable(enabled = !past && !journeySubscribed) { onSubscribeJourney() }
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }

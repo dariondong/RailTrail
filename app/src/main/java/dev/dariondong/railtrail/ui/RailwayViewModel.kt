@@ -272,6 +272,10 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     fun subscribeJourney(o: TransferOption) {
         val m = model ?: return
         val j = JourneySubscription.fromTransfer(m, o) ?: return
+        if (j.endMs <= System.currentTimeMillis()) {
+            toast("该中转行程已结束")
+            return
+        }
         journeys = JourneyStore.upsert(getApplication<Application>(), j)
         SubscriptionNotifier.refresh(getApplication<Application>())
         toast(if (journeys.any { it.id == j.id }) "已订阅整个中转旅程" else "订阅失败")
