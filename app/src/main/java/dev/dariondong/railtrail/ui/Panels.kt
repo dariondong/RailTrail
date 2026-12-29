@@ -259,9 +259,20 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                Text(main, color = ui.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
-                Text(sub, color = ui.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(main, color = ui.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(2.dp))
+                        Text(sub, color = ui.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Train3DArt(
+                        cls = t.cls,
+                        theme = theme,
+                        ui = ui,
+                        modifier = Modifier.width(104.dp).height(34.dp),
+                    )
+                }
                 if (leg != null && legInfo != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
