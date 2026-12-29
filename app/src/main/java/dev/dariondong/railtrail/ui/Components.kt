@@ -128,7 +128,7 @@ fun OutlinePill(text: String, onClick: () -> Unit, ui: UiColors, color: Color = 
 }
 
 @Composable
-fun PanelHeader(title: String, ui: UiColors, onClose: () -> Unit, badge: (@Composable () -> Unit)? = null, showClose: Boolean = true) {
+fun PanelHeader(title: String, ui: UiColors, onClose: () -> Unit, badge: (@Composable () -> Unit)? = null, showClose: Boolean = true, onNow: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         if (badge != null) {
             badge()
@@ -143,6 +143,19 @@ fun PanelHeader(title: String, ui: UiColors, onClose: () -> Unit, badge: (@Compo
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (onNow != null) {
+            Text(
+                "回到现在",
+                color = ui.accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onNow() }
+                    .padding(horizontal = 5.dp, vertical = 3.dp),
+            )
+            Spacer(Modifier.width(2.dp))
+        }
         if (showClose) {
             Box(
                 Modifier

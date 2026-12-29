@@ -188,6 +188,16 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     )
                 }
                 Text(
+                    "回到现在",
+                    color = ui.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { vm.goLive() }
+                        .padding(horizontal = 5.dp, vertical = 3.dp),
+                )
+                Text(
                     "分享",
                     color = ui.accent,
                     fontSize = 12.sp,
@@ -810,7 +820,7 @@ fun StationPanel(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)) {
-                PanelHeader("${s.name}站", ui, { vm.clearSelection() })
+                PanelHeader("${s.name}站", ui, { vm.clearSelection() }, onNow = { vm.goLive() })
                 MutedText(
                     listOfNotNull(
                         s.city.takeIf { it.isNotEmpty() },
@@ -940,7 +950,7 @@ fun OdPanel(
         LazyColumn(Modifier.fillMaxWidth().fillMaxHeight()) {
             item {
                 Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 6.dp)) {
-                    PanelHeader("站到站查询", ui, { vm.clearSelection() }, showClose = showClose)
+                    PanelHeader("站到站查询", ui, { vm.clearSelection() }, showClose = showClose, onNow = { vm.goLive() })
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             PlaceField("出发", od.from?.text ?: "", "车站或城市，如 北京、bjn", ui) { picker = 0 }

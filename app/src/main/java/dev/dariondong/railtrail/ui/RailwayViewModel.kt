@@ -665,13 +665,19 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun goLive() {
+        val now = System.currentTimeMillis()
         live = true
         playing = true
         speed = 1
-        currentT = System.currentTimeMillis()
-        timeMs = currentT
+        currentT = now
+        timeMs = now
         playbackOf = null
         dirty = true
+        val today = cst(now).dayNum
+        selectedDay = today
+        if (od.open && od.day != null && od.day != today) {
+            setOdDay(today)
+        }
     }
 
     fun changeSpeed(s: Int) {
