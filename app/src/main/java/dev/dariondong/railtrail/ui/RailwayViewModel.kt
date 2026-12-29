@@ -15,6 +15,8 @@ import dev.dariondong.railtrail.data.Basemap
 import dev.dariondong.railtrail.data.BasemapLoader
 import dev.dariondong.railtrail.data.DataLoader
 import dev.dariondong.railtrail.data.DataUpdater
+import dev.dariondong.railtrail.data.JourneyStore
+import dev.dariondong.railtrail.data.JourneySubscription
 import dev.dariondong.railtrail.data.Leg
 import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.data.Place
@@ -144,6 +146,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var routeCum: DoubleArray = DoubleArray(0)
     var routeVersion by mutableStateOf(0)
     var subscriptions by mutableStateOf<List<TrainSubscription>>(emptyList())
+    var journeys by mutableStateOf<List<JourneySubscription>>(emptyList())
     var dataUpdating by mutableStateOf(false)
     var dataUpdateMessage by mutableStateOf("")
     var trainPanelExpanded by mutableStateOf(false)
@@ -156,6 +159,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         subscriptions = SubscriptionStore.pruneExpired(getApplication<Application>(), System.currentTimeMillis())
+        journeys = JourneyStore.pruneExpired(getApplication<Application>(), System.currentTimeMillis())
         viewModelScope.launch {
             try {
                 val app = getApplication<Application>()
@@ -265,6 +269,25 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     fun subscriptionFor(t: Train, day: Int): TrainSubscription? =
         subscriptions.firstOrNull { it.ti == t.ti && it.day == day }
 
+    fun subscribeJourney(o: TransferOption) {
+        val m = model ?: return
+        val j = JourneySubscription.fromTransfer(m, o) ?: return
+        journeys = JourneyStore.upsert(getApplication<Application>(), j)
+        SubscriptionNotifier.refresh(getApplication<Application>())
+        toast(if (journeys.any { it.id == j.id }) "已订阅整个中转旅程" else "订阅失败")
+    }
+
+    fun journeyFor(o: TransferOption): JourneySubscription? {
+        val m = model ?: return null
+        val j = JourneySubscription.fromTransfer(m, o) ?: return null
+        return journeys.firstOrNull { it.id == j.id }
+    }
+
+    fun removeJourney(id: String) {
+        journeys = JourneyStore.remove(getApplication<Application>(), id)
+        SubscriptionNotifier.refresh(getApplication<Application>())
+    }
+
     /**
      * Fetch the latest public timetable snapshot. This is the only operation
      * that uses the network; it never runs automatically.
@@ -314,6 +337,8 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         val app = getApplication<Application>()
         val oldSubs = subscriptions
         val remapped = remapSubscriptions(result.model, oldSubs)
+        val oldJourneys = journeys
+        val remappedJourneys = oldJourneys.mapNotNull { remapJourney(result.model, it) }
         val now = System.currentTimeMillis()
         clearSelection()
         selectedStation = null
@@ -326,11 +351,14 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         subscriptions = remapped
         SubscriptionStore.save(app, remapped)
         subscriptions = SubscriptionStore.pruneExpired(app, now)
+        journeys = remappedJourneys
+        JourneyStore.save(app, remappedJourneys)
+        journeys = JourneyStore.pruneExpired(app, now)
         SubscriptionNotifier.refresh(app)
         frame.n = 0
         frameVersion++
         dirty = true
-        return oldSubs.size - subscriptions.size
+        return oldSubs.size - subscriptions.size + oldJourneys.size - journeys.size
     }
 
     private fun remapSubscriptions(m: Model, old: List<TrainSubscription>): List<TrainSubscription> {
@@ -355,6 +383,26 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                 endMs = base + t.arr[ek] * 60000L,
             )
         }
+    }
+
+    private fun remapJourney(m: Model, j: JourneySubscription): JourneySubscription? {
+        if (j.legs.isEmpty()) return null
+        val legs = remapSubscriptions(m, j.legs)
+        if (legs.size != j.legs.size) return null
+        val transfer = if (legs.size > 1) {
+            val x = legs[0].endStation
+            val y = legs[1].startStation
+            if (x == y) x else "$x → $y"
+        } else j.transferStation
+        return j.copy(
+            title = "${legs.first().startStation} → ${legs.last().endStation}",
+            startStation = legs.first().startStation,
+            endStation = legs.last().endStation,
+            startMs = legs.first().startMs,
+            endMs = legs.last().endMs,
+            transferStation = transfer,
+            legs = legs,
+        )
     }
 
     private fun compute(ms: Long) {

@@ -169,6 +169,18 @@ if tap_by_text "站到站" any; then
   dismiss_anr
   shot 07-od-result.png
   capture_ui screens/ui-od-result.xml
+  # Check the transfer tab and subscribe to a whole journey.
+  if tap_by_text "中转" any; then
+    sleep 12
+    shot 07b-transfer.png
+    capture_ui screens/ui-transfer.xml
+    if tap_by_text "订阅全程" any; then
+      sleep 3
+      shot 07c-transfer-subscribed.png
+      capture_ui screens/ui-transfer-subscribed.xml
+    fi
+    if tap_by_text "直达 51" any; then sleep 1; fi
+  fi
   if tap_by_text "G501" top; then
     sleep 3
     shot 08-od-leg.png

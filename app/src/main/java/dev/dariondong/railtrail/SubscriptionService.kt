@@ -14,6 +14,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import dev.dariondong.railtrail.data.JourneyStore
+import dev.dariondong.railtrail.data.JourneySubscription
 import dev.dariondong.railtrail.data.SubscriptionStore
 import dev.dariondong.railtrail.data.TrainSubscription
 import dev.dariondong.railtrail.util.cst
@@ -34,8 +36,9 @@ object SubscriptionNotifier {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         val subs = SubscriptionStore.pruneExpired(app, now).filter { it.endMs > now }
+        val journeys = JourneyStore.pruneExpired(app, now).filter { it.endMs > now }
         val enabled = NotificationManagerCompat.from(app).areNotificationsEnabled()
-        if (subs.isEmpty() || !enabled) {
+        if ((subs.isEmpty() && journeys.isEmpty()) || !enabled) {
             app.stopService(Intent(app, SubscriptionService::class.java))
             return
         }
@@ -65,6 +68,11 @@ class SubscriptionService : Service() {
             return if (id == 0 || id == FALLBACK_ID) id + 1 else id
         }
 
+        fun journeyNotificationId(j: JourneySubscription): Int {
+            val id = ("J-" + j.id).hashCode() and 0x7fffffff
+            return if (id == 0 || id == FALLBACK_ID) id + 2 else id
+        }
+
         fun foregroundType(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
@@ -85,18 +93,17 @@ class SubscriptionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val now = System.currentTimeMillis()
-        val subs = SubscriptionStore.pruneExpired(this, now).filter { it.endMs > now }
+        val notices = currentNotices(now)
         val enabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
-        if (subs.isEmpty() || !enabled) {
+        if (notices.isEmpty() || !enabled) {
             stopAll(fallback = foregroundId == null)
             return START_NOT_STICKY
         }
         if (foregroundId == null) {
-            val first = subs.sortedBy { it.startMs }.first()
-            val id = notificationId(first)
-            ServiceCompat.startForeground(this, id, build(first, now), foregroundType())
-            foregroundId = id
-            posted.add(id)
+            val first = notices.first()
+            ServiceCompat.startForeground(this, first.id, first.notification, foregroundType())
+            foregroundId = first.id
+            posted.add(first.id)
         }
         loop?.cancel()
         loop = scope.launch {
@@ -108,32 +115,38 @@ class SubscriptionService : Service() {
         return START_STICKY
     }
 
+    private data class Notice(val id: Int, val startMs: Long, val notification: Notification)
+
+    private fun currentNotices(now: Long): List<Notice> {
+        val subs = SubscriptionStore.pruneExpired(this, now).filter { it.endMs > now }
+        val journeys = JourneyStore.pruneExpired(this, now).filter { it.endMs > now }
+        val list = ArrayList<Notice>()
+        for (s in subs) list.add(Notice(notificationId(s), s.startMs, build(s, now)))
+        for (j in journeys) list.add(Notice(journeyNotificationId(j), j.startMs, buildJourney(j, now)))
+        list.sortBy { it.startMs }
+        return list
+    }
+
     private suspend fun update() {
         val now = System.currentTimeMillis()
         if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             stopAll(fallback = false)
             return
         }
-        val subs = SubscriptionStore.pruneExpired(this, now)
-            .filter { it.endMs > now }
-            .sortedBy { it.startMs }
-        if (subs.isEmpty()) {
+        val notices = currentNotices(now)
+        if (notices.isEmpty()) {
             stopAll(fallback = false)
             return
         }
-        val first = subs.first()
-        val firstId = notificationId(first)
-        val firstNotif = build(first, now)
-        if (foregroundId != firstId) {
-            ServiceCompat.startForeground(this, firstId, firstNotif, foregroundType())
-            foregroundId = firstId
+        val first = notices.first()
+        if (foregroundId != first.id) {
+            ServiceCompat.startForeground(this, first.id, first.notification, foregroundType())
+            foregroundId = first.id
         } else {
-            nm.notify(firstId, firstNotif)
+            nm.notify(first.id, first.notification)
         }
-        for (s in subs.drop(1)) {
-            nm.notify(notificationId(s), build(s, now))
-        }
-        val ids = subs.map { notificationId(it) }.toSet()
+        for (n in notices.drop(1)) nm.notify(n.id, n.notification)
+        val ids = notices.map { it.id }.toSet()
         for (id in posted - ids) nm.cancel(id)
         posted.clear()
         posted.addAll(ids)
@@ -220,6 +233,62 @@ class SubscriptionService : Service() {
             .setContentIntent(pi)
             // Android 16 Live Updates / status-bar chip. These are no-ops on
             // older releases; the notification remains a normal ongoing one.
+            .setRequestPromotedOngoing(true)
+            .setShortCriticalText(liveShortText)
+            .build()
+    }
+
+    private fun buildJourney(j: JourneySubscription, now: Long): Notification {
+        ensureChannel()
+        val title = "${j.legs.joinToString(" → ") { it.code }} ${j.title}"
+        val startClock = fmtClock(cst(j.startMs).minutes)
+        val endClock = fmtClock(cst(j.endMs).minutes)
+        val currentLeg = j.legs.firstOrNull { now >= it.startMs && now < it.endMs }
+        val nextLeg = j.legs.firstOrNull { now < it.startMs }
+        val text = when {
+            now < j.startMs -> {
+                val rem = j.startMs - now
+                if (rem < 60_000L) "即将发车" else "待发车 · 还有 ${fmtDur(rem / 60000.0)}"
+            }
+            now >= j.endMs -> "已到达 ${j.endStation}"
+            currentLeg != null -> "运行中 · ${currentLeg.code} ${currentLeg.startStation} → ${currentLeg.endStation}"
+            nextLeg != null -> "中转 · ${j.transferStation} · 等待 ${fmtDur((nextLeg.startMs - now) / 60000.0)}"
+            else -> "运行中"
+        }
+        val progress = (j.progress(now) * 1000).toInt().coerceIn(0, 1000)
+        val liveShortText = "中转 ${(progress / 10).coerceIn(0, 100)}%"
+        val legsText = j.legs.joinToString("\n") {
+            "${it.code} ${fmtClock(cst(it.startMs).minutes)} ${it.startStation} → ${fmtClock(cst(it.endMs).minutes)} ${it.endStation}"
+        }
+        val open = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            0,
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSubText("中转")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "$startClock ${j.startStation} → $endClock ${j.endStation}\n$legsText\n$text"
+                )
+            )
+            .setProgress(1000, progress, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setColor(0xFF12B7F5.toInt())
+            .setContentIntent(pi)
             .setRequestPromotedOngoing(true)
             .setShortCriticalText(liveShortText)
             .build()

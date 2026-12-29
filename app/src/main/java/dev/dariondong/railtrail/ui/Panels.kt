@@ -1119,7 +1119,18 @@ fun OdPanel(
                             item { OdEmpty("没有同站换乘方案，切换到“全部”可查看同城换站方案。", ui) }
                         } else {
                             itemsIndexed(shown) { _, o ->
-                                OdTransferRow(o, day, vm.timeMs, theme, ui, m, fastest = fastest == o.dur) { onPickLeg(it) }
+                                OdTransferRow(
+                                    o = o,
+                                    baseDay = day,
+                                    now = vm.timeMs,
+                                    theme = theme,
+                                    ui = ui,
+                                    model = m,
+                                    fastest = fastest == o.dur,
+                                    journeySubscribed = vm.journeyFor(o) != null,
+                                    onSubscribeJourney = { vm.subscribeJourney(o) },
+                                    onClick = { onPickLeg(it) },
+                                )
                             }
                         }
                     }
@@ -1243,7 +1254,18 @@ private fun OdLegRow(leg: Leg, baseDay: Int, now: Long, theme: RpTheme, ui: UiCo
 }
 
 @Composable
-private fun OdTransferRow(o: TransferOption, baseDay: Int, now: Long, theme: RpTheme, ui: UiColors, model: Model, fastest: Boolean, onClick: (Leg) -> Unit) {
+private fun OdTransferRow(
+    o: TransferOption,
+    baseDay: Int,
+    now: Long,
+    theme: RpTheme,
+    ui: UiColors,
+    model: Model,
+    fastest: Boolean,
+    journeySubscribed: Boolean,
+    onSubscribeJourney: () -> Unit,
+    onClick: (Leg) -> Unit,
+) {
     val d0 = dayStartMs(baseDay)
     val xName = model.stations[o.x].name
     val yName = model.stations[o.y].name
@@ -1263,6 +1285,17 @@ private fun OdTransferRow(o: TransferOption, baseDay: Int, now: Long, theme: RpT
                 Text("最快", color = ui.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 6.dp))
             }
             Text("全程 ${fmtDur(o.dur)}", color = ui.muted, fontSize = 11.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (journeySubscribed) "已订阅" else "订阅全程",
+                color = if (journeySubscribed) ui.muted else ui.accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { if (!journeySubscribed) onSubscribeJourney() }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
         }
         TransferLegRow(o.a, o.x, o.y, baseDay, now, theme, ui, model, onClick)
         Text(
