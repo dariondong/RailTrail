@@ -1,6 +1,6 @@
 # RailTrail
 
-轨途（RailTrail）Android 客户端。原生 Kotlin + Jetpack Compose，内置离线路网、车站与车次时刻快照，默认不依赖在线地图、API Key 或网络；可在“我的”页手动联网更新时刻表。
+RailTrailAndroid 客户端。原生 Kotlin + Jetpack Compose，内置离线路网、车站与车次时刻快照，默认不依赖在线地图、API Key 或网络；可在“我的”页手动联网更新时刻表。
 
 地图与数据复刻自 [linkboyx/railway-panorama](https://github.com/linkboyx/railway-panorama) 网页版；首页布局与底部四栏导航参考 HamSky 的信息结构，改成了铁路场景：常用车站、当前停靠/下一辆、接下来与实时在途。项目名、应用名与图标为原创，不使用网页版或 HamSky 的品牌素材。
 

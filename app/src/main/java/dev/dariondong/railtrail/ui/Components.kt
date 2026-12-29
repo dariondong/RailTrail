@@ -216,7 +216,7 @@ fun AppLogo(size: Dp, ui: UiColors) {
     // Original RailTrail mark: a front-facing train on a deep teal tile.
     Image(
         painter = painterResource(R.drawable.ic_logo),
-        contentDescription = "轨途",
+        contentDescription = "RailTrail",
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(size * 14f / 64f)),

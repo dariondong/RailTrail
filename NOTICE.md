@@ -12,7 +12,7 @@ RailTrail 是一个原生 Android 客户端，功能与数据快照来自
 
 ## 品牌
 
-RailTrail/轨途的名称与列车图标为原创，不使用 railway-panorama 网页版或 HamSky 的名称与图标。
+RailTrail的名称与列车图标为原创，不使用 railway-panorama 网页版或 HamSky 的名称与图标。
 
 ## 运行时
 

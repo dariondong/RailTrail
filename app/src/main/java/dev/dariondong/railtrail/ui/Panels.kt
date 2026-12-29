@@ -187,6 +187,17 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Text(
+                    "分享",
+                    color = ui.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { ShareCard.share(ctx, vm) }
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                )
+                Spacer(Modifier.width(2.dp))
                 Box(
                     Modifier
                         .size(30.dp)

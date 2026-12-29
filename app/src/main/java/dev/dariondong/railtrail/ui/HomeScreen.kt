@@ -289,7 +289,7 @@ fun HomeTab(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(greetingOf(now), color = ui.muted, fontSize = 12.sp)
-                    Text("轨途", color = ui.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("RailTrail", color = ui.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }

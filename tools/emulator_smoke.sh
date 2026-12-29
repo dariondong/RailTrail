@@ -74,7 +74,7 @@ fi
 sleep 4
 shot 01-home.png
 capture_ui screens/ui-home.xml
-grep -q "轨途" screens/ui-home.xml || echo "home title text not found"
+grep -q "RailTrail" screens/ui-home.xml || echo "home title text not found"
 grep -q "列在途" screens/ui-home.xml || echo "train count text not found"
 
 # Home: pick a favorite station/city (Beijing).
@@ -106,6 +106,14 @@ if tap_by_text "车次、车站" any; then
   fi
   shot 05-train-from-home.png
   capture_ui screens/ui-train-from-home.xml
+  # Generate a share card and open the system share sheet.
+  if tap_by_text "分享" any; then
+    sleep 3
+    shot 05a-share.png
+    capture_ui screens/ui-share.xml
+    adb shell input keyevent KEYCODE_BACK
+    sleep 1
+  fi
   # Subscribe to this train (full journey) and verify the ongoing notification.
   if tap_by_text "订阅" any; then
     sleep 2

@@ -513,7 +513,7 @@ private fun LoadingScreen(vm: RailwayViewModel, ui: UiColors) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AppLogo(64.dp, ui)
             Spacer(Modifier.height(14.dp))
-            Text("轨途", color = ui.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text("RailTrail", color = ui.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(18.dp))
             CircularProgressIndicator(color = ui.accent, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(12.dp))
@@ -566,7 +566,7 @@ private fun TopBar(
                         AppLogo(34.dp, ui)
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("轨途", color = ui.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("RailTrail", color = ui.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Text(badge, color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }

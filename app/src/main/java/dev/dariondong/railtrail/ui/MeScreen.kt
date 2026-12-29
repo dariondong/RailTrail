@@ -80,7 +80,7 @@ fun MeTab(
                 AppLogo(44.dp, ui)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("轨途", color = ui.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("RailTrail", color = ui.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("离线铁路时刻与列车运行地图 · v$version", color = ui.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
