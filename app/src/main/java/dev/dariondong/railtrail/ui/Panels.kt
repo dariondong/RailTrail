@@ -790,6 +790,7 @@ fun StationPanel(
 ) {
     val m = vm.model ?: return
     val si = vm.selectedStation ?: return
+    val shareContext = LocalContext.current
     val s = m.stations[si]
     val theme = vm.theme
     val now = vm.timeMs
@@ -820,6 +821,7 @@ fun StationPanel(
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SmallButton("从这里出发", { onOdFrom(si) }, ui)
                     SmallButton("到这里", { onOdTo(si) }, ui)
+                    SmallButton("分享", { ShareCard.shareStation(shareContext, vm, si) }, ui)
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
@@ -1126,6 +1128,7 @@ fun OdPanel(
                                     fastest = fastest == o.dur,
                                     journeySubscribed = vm.journeyFor(o) != null,
                                     onSubscribeJourney = { vm.subscribeJourney(o) },
+                                    onShareJourney = { ShareCard.shareTransfer(context, vm, o) },
                                     onClick = { onPickLeg(it) },
                                 )
                             }
@@ -1261,6 +1264,7 @@ private fun OdTransferRow(
     fastest: Boolean,
     journeySubscribed: Boolean,
     onSubscribeJourney: () -> Unit,
+    onShareJourney: () -> Unit,
     onClick: (Leg) -> Unit,
 ) {
     val d0 = dayStartMs(baseDay)
@@ -1292,6 +1296,17 @@ private fun OdTransferRow(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(enabled = !past && !journeySubscribed) { onSubscribeJourney() }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "分享",
+                color = ui.accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onShareJourney() }
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }

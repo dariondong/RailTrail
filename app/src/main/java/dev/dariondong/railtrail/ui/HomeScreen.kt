@@ -419,6 +419,7 @@ fun HomeTab(
                             onOpenMap()
                         }
                     },
+                    onShare = { ShareCard.shareJourney(context, vm, j) },
                     onRemove = { vm.removeJourney(j.id) },
                 )
             }
@@ -444,6 +445,7 @@ fun HomeTab(
                             onOpenMap()
                         }
                     },
+                    onShare = { ShareCard.shareSubscription(context, vm, sub) },
                     onRemove = { vm.removeSubscription(sub.id) },
                 )
             }
@@ -926,6 +928,7 @@ private fun JourneySubscriptionCard(
     now: Long,
     modifier: Modifier = Modifier,
     onOpen: () -> Unit,
+    onShare: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val active = now >= journey.startMs && now < journey.endMs
@@ -968,6 +971,17 @@ private fun JourneySubscriptionCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(phaseLabel, color = if (active) ui.ok else ui.muted, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
                 Spacer(Modifier.weight(1f))
+                Text(
+                    "分享",
+                    color = ui.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onShare() }
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                )
+                Spacer(Modifier.width(2.dp))
                 Text(
                     "取消",
                     color = ui.muted,
@@ -1064,6 +1078,7 @@ private fun SubscriptionCard(
     now: Long,
     modifier: Modifier = Modifier,
     onOpen: () -> Unit,
+    onShare: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val progress = sub.progress(now)
@@ -1108,6 +1123,17 @@ private fun SubscriptionCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(phaseLabel, color = if (active) ui.ok else ui.muted, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
                 Spacer(Modifier.weight(1f))
+                Text(
+                    "分享",
+                    color = ui.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onShare() }
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                )
+                Spacer(Modifier.width(2.dp))
                 Text(
                     "取消",
                     color = ui.muted,

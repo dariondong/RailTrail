@@ -11,9 +11,12 @@ import android.graphics.Typeface
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import dev.dariondong.railtrail.R
+import dev.dariondong.railtrail.data.BoardRow
+import dev.dariondong.railtrail.data.JourneySubscription
 import dev.dariondong.railtrail.data.Model
 import dev.dariondong.railtrail.data.Train
 import dev.dariondong.railtrail.util.WEEKDAYS
+import dev.dariondong.railtrail.util.cst
 import dev.dariondong.railtrail.util.dateOfDayNum
 import dev.dariondong.railtrail.util.dayStartMs
 import dev.dariondong.railtrail.util.fmtClock
@@ -31,13 +34,157 @@ object ShareCard {
     fun share(context: Context, vm: RailwayViewModel) {
         val m = vm.model ?: return
         val t = vm.selectedTrain ?: return
+        val day = vm.selectedDay
         try {
-            val bitmap = render(context, m, t, vm.selectedDay, vm.selectedLeg, vm.timeMs)
+            val bitmap = render(context, m, t, day, vm.selectedLeg, vm.timeMs)
+            val text = "${t.code} ${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name} · ${dateOfDayNum(day)}"
+            send(context, bitmap, "RailTrail-${t.code}-${dateOfDayNum(day)}.png", text)
+        } catch (e: Exception) {
+            fail(context, e)
+        }
+    }
+
+    fun shareSubscription(context: Context, vm: RailwayViewModel, sub: dev.dariondong.railtrail.data.TrainSubscription) {
+        val m = vm.model ?: return
+        val train = m.trains.getOrNull(sub.ti)?.takeIf { it.code == sub.code }
+            ?: m.trainByCode[sub.code]?.firstOrNull { it.ti == sub.ti }
+            ?: m.trainByCode[sub.code]?.firstOrNull() ?: return
+        val leg = if (sub.isFull) null else intArrayOf(sub.startK, sub.endK)
+        try {
+            val bitmap = render(context, m, train, sub.day, leg, vm.timeMs)
+            val text = "${sub.code} ${sub.startStation} → ${sub.endStation} · ${dateOfDayNum(sub.day)}"
+            send(context, bitmap, "RailTrail-${sub.code}-${dateOfDayNum(sub.day)}.png", text)
+        } catch (e: Exception) {
+            fail(context, e)
+        }
+    }
+
+    fun shareJourney(context: Context, vm: RailwayViewModel, j: JourneySubscription) {
+        try {
+            val bitmap = renderJourney(context, j, vm.timeMs)
+            val date = dateOfDayNum(cst(j.startMs).dayNum)
+            val text = "${j.legs.joinToString(" → ") { it.code }} ${j.title} · $date"
+            send(context, bitmap, "RailTrail-journey-${j.legs.firstOrNull()?.code ?: "trip"}-$date.png", text)
+        } catch (e: Exception) {
+            fail(context, e)
+        }
+    }
+
+    fun shareTransfer(context: Context, vm: RailwayViewModel, o: dev.dariondong.railtrail.data.TransferOption) {
+        val m = vm.model ?: return
+        val j = JourneySubscription.fromTransfer(m, o) ?: return
+        shareJourney(context, vm, j)
+    }
+
+    fun shareStation(context: Context, vm: RailwayViewModel, stationIndex: Int) {
+        val m = vm.model ?: return
+        try {
+            val bitmap = renderStation(context, m, stationIndex, vm.timeMs)
+            val s = m.stations[stationIndex]
+            send(context, bitmap, "RailTrail-${s.name}-${dateOfDayNum(cst(vm.timeMs).dayNum)}.png", "${s.name}站 · ${dateOfDayNum(cst(vm.timeMs).dayNum)}")
+        } catch (e: Exception) {
+            fail(context, e)
+        }
+    }
+
+    private fun renderStation(context: Context, m: Model, stationIndex: Int, now: Long): Bitmap {
+        val h = 1560
+        val bmp = Bitmap.createBitmap(W, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val bg = 0xFFEEF2F6.toInt()
+        val card = 0xFFFFFFFF.toInt()
+        val ink = 0xFF111318.toInt()
+        val muted = 0xFF6B7280.toInt()
+        val faint = 0xFF9CA3AF.toInt()
+        val accent = 0xFF12B7F5.toInt()
+        val line = 0xFFE5E7EB.toInt()
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        c.drawColor(bg)
+        fill.color = card
+        c.drawRoundRect(RectF(40f, 40f, W - 40f, h - 40f), 48f, 48f, fill)
+        val logo = context.getDrawable(R.drawable.ic_logo)
+        if (logo != null) {
+            logo.setBounds(80, 80, 160, 160)
+            logo.draw(c)
+        } else {
+            fill.color = accent
+            c.drawRoundRect(RectF(80f, 80f, 160f, 160f), 22f, 22f, fill)
+            drawCentered(c, "R", 120f, 120f, textPaint(50f, 0xFFFFFFFF.toInt(), bold = true))
+        }
+        c.drawText("RailTrail", 184f, 130f, textPaint(42f, ink, bold = true))
+        val tag = textPaint(20f, faint, bold = true)
+        tag.textAlign = Paint.Align.RIGHT
+        c.drawText("STATION CARD", 1000f, 126f, tag)
+        stroke.color = line; stroke.strokeWidth = 2f
+        c.drawLine(80f, 200f, 1000f, 200f, stroke)
+        val s = m.stations[stationIndex]
+        val titlePaint = textPaint(60f, ink, bold = true)
+        fitText("${s.name}站", titlePaint, 920f, 34f)
+        c.drawText("${s.name}站", 80f, 300f, titlePaint)
+        val cstNow = cst(now)
+        c.drawText(
+            "${dateOfDayNum(cstNow.dayNum)} 周${WEEKDAYS[weekdayOfDayNum(cstNow.dayNum)]} · 接下来",
+            80f, 352f, textPaint(26f, muted)
+        )
+        stroke.color = line; stroke.strokeWidth = 2f
+        c.drawLine(80f, 390f, 1000f, 390f, stroke)
+        val rows = computeBoardRows(m, listOf(stationIndex), cstNow.dayNum)
+            .filter { it.eventMs() >= now - 30 * 60 * 1000L }
+            .sortedBy { it.eventMs() }
+            .take(12)
+        var y = 450f
+        for (r in rows) {
+            val t = r.t
+            val origin = m.stations[t.st[0]].name
+            val dest = m.stations[t.st[t.n - 1]].name
+            val event = if (r.k == 0) r.dep else r.arr
+            c.drawText(fmtClock(cst(event).minutes), 80f, y, textPaint(28f, ink, bold = true))
+            fill.color = trainColor(t.cls, RpTheme.LIGHT)
+            c.drawRoundRect(RectF(190f, y - 38f, 330f, y + 6f), 14f, 14f, fill)
+            drawCentered(c, t.code, 260f, y - 16f, textPaint(24f, 0xFFFFFFFF.toInt(), bold = true))
+            val routePaint = textPaint(26f, ink, bold = true)
+            fitText("$origin → $dest", routePaint, 500f, 16f)
+            c.drawText("$origin → $dest", 350f, y, routePaint)
+            c.drawText(
+                listOfNotNull(
+                    TRAIN_CLASS_NAMES[t.cls],
+                    if (r.dwellingAt(now)) "停靠中" else if (r.dep < now) "已开出" else "待发",
+                    fmtClock(cst(r.dep).minutes) + " 开",
+                ).joinToString(" · "),
+                350f, y + 34f, textPaint(20f, muted)
+            )
+            y += 82f
+            if (y > 1360f) break
+        }
+        if (rows.isEmpty()) {
+            c.drawText("当前没有可分享的经停车次", 80f, 480f, textPaint(28f, muted))
+        }
+        stroke.color = line; stroke.strokeWidth = 2f
+        c.drawLine(80f, h - 130f, 1000f, h - 130f, stroke)
+        c.drawText("按图定时刻推算 · 数据来自公开时刻表", 80f, h - 78f, textPaint(22f, faint))
+        val foot = textPaint(24f, muted, bold = true)
+        foot.textAlign = Paint.Align.RIGHT
+        c.drawText("RailTrail", 1000f, h - 78f, foot)
+        return bmp
+    }
+
+    private fun BoardRow.eventMs(): Long = if (k == 0) dep else arr
+
+    private fun BoardRow.dwellingAt(now: Long): Boolean =
+        k != t.n - 1 && dep > arr && arr <= now && now < dep
+
+    private fun fail(context: Context, e: Exception): Boolean {
+        Toast.makeText(context, "生成分享卡片失败：${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
+        return false
+    }
+
+    private fun send(context: Context, bitmap: Bitmap, fileName: String, text: String) {
+        try {
             val dir = File(context.cacheDir, "share").apply { mkdirs() }
-            val file = File(dir, "RailTrail-${t.code}-${dateOfDayNum(vm.selectedDay)}.png")
+            val file = File(dir, fileName)
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-            val text = "${t.code} ${m.stations[t.st[0]].name} → ${m.stations[t.st[t.n - 1]].name} · ${dateOfDayNum(vm.selectedDay)}"
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -45,14 +192,125 @@ object ShareCard {
                 clipData = ClipData.newUri(context.contentResolver, "RailTrail", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(send, "分享车次卡片").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent.createChooser(send, "分享 RailTrail 卡片").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
             Toast.makeText(context, "生成分享卡片失败：${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
         }
     }
 
+    private fun renderJourney(context: Context, j: JourneySubscription, now: Long): Bitmap {
+        val h = 1420
+        val bmp = Bitmap.createBitmap(W, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val bg = 0xFFEEF2F6.toInt()
+        val card = 0xFFFFFFFF.toInt()
+        val ink = 0xFF111318.toInt()
+        val muted = 0xFF6B7280.toInt()
+        val faint = 0xFF9CA3AF.toInt()
+        val accent = 0xFF12B7F5.toInt()
+        val line = 0xFFE5E7EB.toInt()
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+        c.drawColor(bg)
+        fill.color = card
+        c.drawRoundRect(RectF(40f, 40f, W - 40f, h - 40f), 48f, 48f, fill)
+        val logo = context.getDrawable(R.drawable.ic_logo)
+        if (logo != null) {
+            logo.setBounds(80, 80, 160, 160)
+            logo.draw(c)
+        } else {
+            fill.color = accent
+            c.drawRoundRect(RectF(80f, 80f, 160f, 160f), 22f, 22f, fill)
+            drawCentered(c, "R", 120f, 120f, textPaint(50f, 0xFFFFFFFF.toInt(), bold = true))
+        }
+        c.drawText("RailTrail", 184f, 130f, textPaint(42f, ink, bold = true))
+        val tag = textPaint(20f, faint, bold = true)
+        tag.textAlign = Paint.Align.RIGHT
+        c.drawText("TRANSFER CARD", 1000f, 126f, tag)
+        stroke.color = line
+        stroke.strokeWidth = 2f
+        c.drawLine(80f, 200f, 1000f, 200f, stroke)
+        c.drawText("中转行程", 80f, 254f, textPaint(26f, accent, bold = true))
+        val date = "${dateOfDayNum(cst(j.startMs).dayNum)} 周${WEEKDAYS[weekdayOfDayNum(cst(j.startMs).dayNum)]}"
+        val datePaint = textPaint(24f, muted)
+        datePaint.textAlign = Paint.Align.RIGHT
+        c.drawText(date, 1000f, 254f, datePaint)
+        val titlePaint = textPaint(56f, ink, bold = true)
+        fitText(j.title, titlePaint, 920f, 34f)
+        c.drawText(j.title, 80f, 330f, titlePaint)
+        val codes = j.legs.joinToString(" → ") { it.code }
+        val subtitle = "$codes · 中转 ${j.transferStation}" + if (j.waitMinutes() > 0) " · 停留 ${fmtDur(j.waitMinutes())}" else ""
+        val subPaint = textPaint(26f, muted)
+        fitText(subtitle, subPaint, 920f, 18f)
+        c.drawText(subtitle, 80f, 382f, subPaint)
+        val startClock = fmtClock(cst(j.startMs).minutes)
+        val endClock = fmtClock(cst(j.endMs).minutes)
+        c.drawText(startClock, 80f, 480f, textPaint(62f, ink, bold = true))
+        c.drawText(j.startStation, 80f, 520f, textPaint(26f, muted))
+        val endPaint = textPaint(62f, ink, bold = true)
+        endPaint.textAlign = Paint.Align.RIGHT
+        c.drawText(endClock, 1000f, 480f, endPaint)
+        val endStation = textPaint(26f, muted)
+        endStation.textAlign = Paint.Align.RIGHT
+        c.drawText(j.endStation, 1000f, 520f, endStation)
+        val frac = j.progress(now).coerceIn(0f, 1f)
+        val percent = (frac * 100).roundToInt()
+        fill.color = 0xFFE6ECF2.toInt()
+        c.drawRoundRect(RectF(80f, 580f, 1000f, 596f), 8f, 8f, fill)
+        fill.color = accent
+        c.drawRoundRect(RectF(80f, 580f, 80f + 920f * frac, 596f), 8f, 8f, fill)
+        val pct = textPaint(26f, accent, bold = true)
+        pct.textAlign = Paint.Align.RIGHT
+        c.drawText("$percent%", 1000f, 566f, pct)
+        c.drawText("运行进度", 80f, 566f, textPaint(22f, muted))
+        val activeLeg = j.legs.firstOrNull { now >= it.startMs && now < it.endMs }
+        val nextLeg = j.legs.firstOrNull { now < it.startMs }
+        val status = when {
+            now < j.startMs -> "待发车"
+            now >= j.endMs -> "已到达 ${j.endStation}"
+            activeLeg != null -> "${activeLeg.code} 运行中 · ${activeLeg.startStation} → ${activeLeg.endStation}"
+            nextLeg != null -> "中转 · ${j.transferStation} · 等待 ${fmtDur((nextLeg.startMs - now) / 60000.0)}"
+            else -> "运行中"
+        }
+        c.drawText(status, 80f, 650f, textPaint(32f, ink, bold = true))
+        stroke.color = line
+        stroke.strokeWidth = 2f
+        c.drawLine(80f, 700f, 1000f, 700f, stroke)
+        var y = 730f
+        j.legs.take(2).forEachIndexed { index, leg ->
+            fill.color = 0xFFF5F7FA.toInt()
+            c.drawRoundRect(RectF(80f, y, 1000f, y + 160f), 24f, 24f, fill)
+            c.drawText(if (index == 0) "第一程" else "第二程", 100f, y + 40f, textPaint(22f, faint, bold = true))
+            fill.color = trainColor(leg.cls, RpTheme.LIGHT)
+            c.drawRoundRect(RectF(100f, y + 58f, 270f, y + 130f), 18f, 18f, fill)
+            drawCentered(c, leg.code, 185f, y + 94f, textPaint(34f, 0xFFFFFFFF.toInt(), bold = true))
+            val legTitle = "${leg.startStation} → ${leg.endStation}"
+            val legTitlePaint = textPaint(30f, ink, bold = true)
+            fitText(legTitle, legTitlePaint, 680f, 20f)
+            c.drawText(legTitle, 292f, y + 86f, legTitlePaint)
+            c.drawText(
+                "${fmtClock(cst(leg.startMs).minutes)} → ${fmtClock(cst(leg.endMs).minutes)} · ${fmtDur((leg.endMs - leg.startMs) / 60000.0)}",
+                292f, y + 126f, textPaint(24f, muted)
+            )
+            y += 180f
+            if (index < j.legs.size - 1 && index < 1) {
+                c.drawText("中转 ${j.transferStation} · 停留 ${fmtDur(j.waitMinutes())}", 100f, y + 28f, textPaint(24f, accent, bold = true))
+                y += 58f
+            }
+        }
+        stroke.color = line
+        stroke.strokeWidth = 2f
+        c.drawLine(80f, h - 130f, 1000f, h - 130f, stroke)
+        c.drawText("按图定时刻推算 · 数据来自公开时刻表", 80f, h - 78f, textPaint(22f, faint))
+        val foot = textPaint(24f, muted, bold = true)
+        foot.textAlign = Paint.Align.RIGHT
+        c.drawText("RailTrail", 1000f, h - 78f, foot)
+        return bmp
+    }
+
     private fun render(context: Context, m: Model, t: Train, day: Int, leg: IntArray?, now: Long): Bitmap {
-        val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        val height = max(H, 1056 + 62 * t.n + 180)
+        val bmp = Bitmap.createBitmap(W, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val bg = 0xFFEEF2F6.toInt()
         val card = 0xFFFFFFFF.toInt()
@@ -121,7 +379,7 @@ object ShareCard {
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
         c.drawColor(bg)
         fill.color = card
-        c.drawRoundRect(RectF(40f, 40f, W - 40f, H - 40f), 48f, 48f, fill)
+        c.drawRoundRect(RectF(40f, 40f, W - 40f, height - 40f), 48f, 48f, fill)
 
         // Brand
         val logo = context.getDrawable(R.drawable.ic_logo)
@@ -192,21 +450,7 @@ object ShareCard {
         c.drawText(detail, 80f, 914f, textPaint(24f, muted))
 
         // Stops
-        val ids = sortedSetOf<Int>()
-        if (t.n <= 5) {
-            for (k in 0 until t.n) ids.add(k)
-        } else {
-            ids.add(0)
-            ids.add(t.n - 1)
-            if (leg != null) { ids.add(leg[0]); ids.add(leg[1]) }
-            if (cur in 0 until t.n) ids.add(cur)
-            if (next in 0 until t.n) ids.add(next)
-        }
-        val stops = if (ids.size <= 5) ids.toList() else {
-            val list = ids.toList()
-            val middle = list.drop(1).dropLast(1)
-            listOf(list.first()) + middle.take(3) + listOf(list.last())
-        }
+        val stops = (0 until t.n).toList()
         c.drawText("经停站", 80f, 986f, textPaint(24f, muted))
         val fullPaint = textPaint(22f, faint)
         fullPaint.textAlign = Paint.Align.RIGHT
@@ -252,11 +496,11 @@ object ShareCard {
         // Footer
         stroke.color = line
         stroke.strokeWidth = 2f
-        c.drawLine(80f, 1380f, 1000f, 1380f, stroke)
-        c.drawText("按图定时刻推算 · 数据来自公开时刻表", 80f, 1436f, textPaint(22f, faint))
+        c.drawLine(80f, height - 130f, 1000f, height - 130f, stroke)
+        c.drawText("按图定时刻推算 · 数据来自公开时刻表", 80f, height - 78f, textPaint(22f, faint))
         val foot = textPaint(24f, muted, bold = true)
         foot.textAlign = Paint.Align.RIGHT
-        c.drawText("RailTrail", 1000f, 1436f, foot)
+        c.drawText("RailTrail", 1000f, height - 78f, foot)
         return bmp
     }
 
