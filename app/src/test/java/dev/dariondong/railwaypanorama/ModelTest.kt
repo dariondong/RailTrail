@@ -23,7 +23,7 @@ class ModelTest {
 
     private fun load(): Model {
         val open: (String) -> java.io.InputStream = { name ->
-            FileInputStream(File(dataDir, "$name.json"))
+            FileInputStream(File(dataDir, name))
         }
         return DataLoader.loadModel(open)
     }

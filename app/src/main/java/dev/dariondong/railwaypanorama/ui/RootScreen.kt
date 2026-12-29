@@ -144,7 +144,7 @@ fun RootScreen(vm: RailwayViewModel) {
                         compact = compact,
                         onAbout = { showAbout = true },
                         modifier = if (compact) {
-                            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 154.dp)
+                            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 154.dp).width(260.dp)
                         } else {
                             Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp).width(252.dp)
                         },

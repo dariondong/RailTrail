@@ -191,7 +191,10 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
                         if (t != null) {
                             val rel = (currentT - dayStartMs(selectedDay)) / 60000.0
                             val st = m.state(t, rel)
-                            if (st != null) camera = camera.copy(lon = st.lon, lat = st.lat)
+                            if (st != null) {
+                                flyJob?.cancel()
+                                camera = camera.copy(lon = st.lon, lat = st.lat)
+                            }
                         }
                     }
                 }
@@ -359,6 +362,15 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         var bestStationD = thresholdPx * thresholdPx
         for (s in m.stations) {
             if (s.lon == null || s.lat == null || s.flag == 0) continue
+            val tier = m.stationTiers[s.i]
+            val minDot = when (tier) {
+                1 -> 4.2
+                2 -> 5.8
+                3 -> 7.3
+                4 -> 8.8
+                else -> 99.0
+            }
+            if (camera.zoom < minDot) continue
             val p = Projection.project(camera, w, h, s.lon, s.lat)
             val dx = (p[0] - x).toFloat()
             val dy = (p[1] - y).toFloat()
