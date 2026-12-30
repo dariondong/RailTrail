@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -528,6 +529,7 @@ fun MapView(vm: RailwayViewModel, modifier: Modifier = Modifier) {
 
     Canvas(
         modifier
+            .clipToBounds()
             .onSizeChanged { vm.onViewport(it.width, it.height) }
             .pointerInput(Unit) {
                 detectTapGestures { off ->
