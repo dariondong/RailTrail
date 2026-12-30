@@ -309,7 +309,8 @@ object ShareCard {
     }
 
     private fun render(context: Context, m: Model, t: Train, day: Int, leg: IntArray?, now: Long): Bitmap {
-        val height = max(H, 1056 + 62 * t.n + 180)
+        val shift = 266f
+        val height = max(H, 1056 + shift.toInt() + 62 * t.n + 180)
         val bmp = Bitmap.createBitmap(W, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val bg = 0xFFEEF2F6.toInt()
@@ -420,46 +421,62 @@ object ShareCard {
             c.drawText(legLine, 80f, 552f, legPaint)
         }
 
+        // 3D train illustration
+        val artTop = 590f
+        val artHeight = 236f
+        fill.color = 0xFFF5F7FA.toInt()
+        c.drawRoundRect(RectF(80f, artTop, 1000f, artTop + artHeight), 28f, 28f, fill)
+        val trainArt = renderTrain3DBitmap(
+            cls = t.cls,
+            theme = RpTheme.LIGHT,
+            ui = uiColors(RpTheme.LIGHT),
+            width = 920,
+            height = artHeight.toInt(),
+            code = t.code,
+        )
+        c.drawBitmap(trainArt, 80f, artTop, null)
+        trainArt.recycle()
+
         // Times
-        c.drawText("始发", 80f, 630f, textPaint(22f, faint))
-        c.drawText(fmtClock(t.dep[0].toDouble()), 80f, 700f, textPaint(64f, ink, bold = true))
+        c.drawText("始发", 80f, 630f + shift, textPaint(22f, faint))
+        c.drawText(fmtClock(t.dep[0].toDouble()), 80f, 700f + shift, textPaint(64f, ink, bold = true))
         val startStationPaint = textPaint(28f, muted)
         fitText(S(0), startStationPaint, 400f, 22f)
-        c.drawText(S(0), 80f, 744f, startStationPaint)
+        c.drawText(S(0), 80f, 744f + shift, startStationPaint)
         val end = textPaint(64f, ink, bold = true)
         end.textAlign = Paint.Align.RIGHT
-        c.drawText("终到", 1000f, 630f, textPaint(22f, faint).also { it.textAlign = Paint.Align.RIGHT })
-        c.drawText(fmtClock(t.arr[t.n - 1].toDouble()) + plusDayMark(t.arr[t.n - 1]), 1000f, 700f, end)
+        c.drawText("终到", 1000f, 630f + shift, textPaint(22f, faint).also { it.textAlign = Paint.Align.RIGHT })
+        c.drawText(fmtClock(t.arr[t.n - 1].toDouble()) + plusDayMark(t.arr[t.n - 1]), 1000f, 700f + shift, end)
         val endStationPaint = textPaint(28f, muted)
         endStationPaint.textAlign = Paint.Align.RIGHT
         fitText(S(t.n - 1), endStationPaint, 400f, 22f)
-        c.drawText(S(t.n - 1), 1000f, 744f, endStationPaint)
+        c.drawText(S(t.n - 1), 1000f, 744f + shift, endStationPaint)
 
         // Progress
         fill.color = 0xFFE6ECF2.toInt()
-        c.drawRoundRect(RectF(80f, 790f, 1000f, 806f), 8f, 8f, fill)
+        c.drawRoundRect(RectF(80f, 790f + shift, 1000f, 806f + shift), 8f, 8f, fill)
         fill.color = if (rel >= t.start && rel <= t.end) accent else clsColor
-        c.drawRoundRect(RectF(80f, 790f, 80f + 920f * frac.toFloat(), 806f), 8f, 8f, fill)
+        c.drawRoundRect(RectF(80f, 790f + shift, 80f + 920f * frac.toFloat(), 806f + shift), 8f, 8f, fill)
         val pctPaint = textPaint(26f, accent, bold = true)
         pctPaint.textAlign = Paint.Align.RIGHT
-        c.drawText("$percent%", 1000f, 776f, pctPaint)
-        c.drawText("运行进度", 80f, 776f, textPaint(22f, muted))
+        c.drawText("$percent%", 1000f, 776f + shift, pctPaint)
+        c.drawText("运行进度", 80f, 776f + shift, textPaint(22f, muted))
 
         // Status
-        c.drawText(main, 80f, 870f, textPaint(34f, ink, bold = true))
-        c.drawText(detail, 80f, 914f, textPaint(24f, muted))
+        c.drawText(main, 80f, 870f + shift, textPaint(34f, ink, bold = true))
+        c.drawText(detail, 80f, 914f + shift, textPaint(24f, muted))
 
         // Stops
         val stops = (0 until t.n).toList()
-        c.drawText("经停站", 80f, 986f, textPaint(24f, muted))
+        c.drawText("经停站", 80f, 986f + shift, textPaint(24f, muted))
         val fullPaint = textPaint(22f, faint)
         fullPaint.textAlign = Paint.Align.RIGHT
-        c.drawText("全程 ${fmtDur(t.end - t.start)}", 1000f, 986f, fullPaint)
+        c.drawText("全程 ${fmtDur(t.end - t.start)}", 1000f, 986f + shift, fullPaint)
         stroke.color = line
         stroke.strokeWidth = 2f
-        c.drawLine(80f, 1004f, 1000f, 1004f, stroke)
+        c.drawLine(80f, 1004f + shift, 1000f, 1004f + shift, stroke)
         val rowH = 62f
-        val firstY = 1056f
+        val firstY = 1056f + shift
         val lastY = firstY + rowH * (stops.size - 1)
         stroke.color = 0xFFD7DEE6.toInt()
         stroke.strokeWidth = 3f

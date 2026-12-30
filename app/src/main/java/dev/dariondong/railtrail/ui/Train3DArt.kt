@@ -10,12 +10,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -54,6 +59,28 @@ fun Train3DArt(
     Canvas(modifier = modifier) {
         drawTrainScene(cars, theme, ui, code)
     }
+}
+
+/** Renders the same 3D train scene into an Android bitmap for the share card. */
+fun renderTrain3DBitmap(
+    cls: Char,
+    theme: RpTheme,
+    ui: UiColors,
+    width: Int,
+    height: Int,
+    code: String? = null,
+): android.graphics.Bitmap {
+    val image = ImageBitmap(width, height)
+    val canvas = androidx.compose.ui.graphics.Canvas(image)
+    CanvasDrawScope().draw(
+        density = Density(1f),
+        layoutDirection = LayoutDirection.Ltr,
+        canvas = canvas,
+        size = androidx.compose.ui.geometry.Size(width.toFloat(), height.toFloat()),
+    ) {
+        drawTrainScene(buildCars(cls.uppercaseChar()), theme, ui, code)
+    }
+    return image.asAndroidBitmap()
 }
 
 // ---------------------------------------------------------------------------
