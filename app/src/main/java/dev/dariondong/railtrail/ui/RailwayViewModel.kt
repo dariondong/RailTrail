@@ -634,7 +634,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
 
     private fun compact(): Boolean = viewportW < 720 * density
 
-    fun fitRoute(t: Train) {
+    fun fitRoute(t: Train, centered: Boolean = false) {
         val lons = routeLons
         val lats = routeLats
         if (lons.size < 2) return
@@ -654,10 +654,26 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         val cs = compact()
         val cam = Projection.fitBounds(
             minLon, minLat, maxLon, maxLat, w, h,
-            padLeft = if (cs) 16 * density else 420 * density,
-            padTop = if (cs) 150 * density else 80 * density,
-            padRight = if (cs) 16 * density else 280 * density,
-            padBottom = if (cs) min(380 * density, h * 0.5f) else 160 * density,
+            padLeft = when {
+                centered -> 26 * density
+                cs -> 16 * density
+                else -> 420 * density
+            },
+            padTop = when {
+                centered -> 26 * density
+                cs -> 150 * density
+                else -> 80 * density
+            },
+            padRight = when {
+                centered -> 26 * density
+                cs -> 16 * density
+                else -> 280 * density
+            },
+            padBottom = when {
+                centered -> 26 * density
+                cs -> min(380 * density, h * 0.5f)
+                else -> 160 * density
+            },
             maxZoom = 10.0,
         )
         if (cam != null) animateCamera(cam, 600)

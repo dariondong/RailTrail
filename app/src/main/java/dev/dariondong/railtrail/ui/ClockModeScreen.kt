@@ -95,6 +95,12 @@ fun ClockModeScreen(vm: RailwayViewModel, onClose: () -> Unit) {
         }
     }
     BackHandler(onBack = onClose)
+    val trackedTrain = vm.selectedTrain
+    LaunchedEffect(trackedTrain?.ti, vm.selectedDay, vm.viewportW, vm.viewportH) {
+        if (trackedTrain != null && vm.viewportW > 0 && vm.viewportH > 0) {
+            vm.fitRoute(trackedTrain, centered = true)
+        }
+    }
     val ui = uiColors(vm.theme)
     val base = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().background(ui.background)) {
@@ -169,7 +175,10 @@ private fun ClockCard(ui: UiColors, modifier: Modifier = Modifier) {
         shadowElevation = 2.dp,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text("北京时间", color = ui.muted, fontSize = 11.sp)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
