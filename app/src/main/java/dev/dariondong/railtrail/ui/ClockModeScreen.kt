@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.dariondong.railtrail.data.Train
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -123,29 +125,6 @@ fun ClockModeScreen(vm: RailwayViewModel, onClose: () -> Unit) {
                             Text("跟踪模式", color = ui.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.weight(1f))
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (vm.follow) ui.active else ui.input)
-                                .clickable {
-                                    if (vm.follow) {
-                                        vm.follow = false
-                                        trackedTrain?.let { vm.fitRoute(it, centered = true) }
-                                    } else {
-                                        vm.follow = true
-                                        vm.focusSelectedTrain()
-                                    }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                if (vm.follow) "焦点：列车" else "焦点：全程",
-                                color = if (vm.follow) ui.accent else ui.muted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Spacer(Modifier.width(4.dp))
                         Row(
                             Modifier
                                 .clip(RoundedCornerShape(50))
@@ -172,7 +151,10 @@ fun ClockModeScreen(vm: RailwayViewModel, onClose: () -> Unit) {
                 }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(ui.border))
-            MapView(vm, Modifier.weight(1f).fillMaxHeight())
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                MapView(vm, Modifier.fillMaxSize())
+                FocusPill(vm, trackedTrain, ui, Modifier.align(Alignment.TopEnd).padding(14.dp))
+            }
         }
     }
 }
@@ -190,45 +172,103 @@ private fun ClockCard(ui: UiColors, modifier: Modifier = Modifier) {
     val time = fmtClock(c.minutes, withSeconds = true)
     val hm = time.substring(0, 5)
     val sec = time.substring(6, 8)
-    val date = "${dateOfDayNum(c.dayNum)} 星期${WEEKDAYS[c.weekday]}"
+    val dateFull = dateOfDayNum(c.dayNum)
+    val month = dateFull.substring(5, 7).trimStart('0')
+    val day = dateFull.substring(8, 10).trimStart('0')
+    val date = "${month}月${day}日 周${WEEKDAYS[c.weekday]}"
+    val shape = RoundedCornerShape(20.dp)
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = ui.cardSolid,
-        border = BorderStroke(1.dp, ui.border),
-        shadowElevation = 2.dp,
+        shape = shape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+        shadowElevation = 3.dp,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("北京时间", color = ui.muted, fontSize = 11.sp)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    hm,
-                    style = TextStyle(
-                        color = ui.text,
-                        fontSize = 46.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.SansSerif,
-                        fontFeatureSettings = "tnum",
-                        letterSpacing = (-1).sp
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF061F2C), Color(0xFF0B3C4B), Color(0xFF072833))
                     )
                 )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    sec,
-                    style = TextStyle(
-                        color = ui.accent,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.SansSerif,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    modifier = Modifier.padding(bottom = 7.dp)
-                )
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 11.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("北京时间", color = Color(0xFF9DBCC7), fontSize = 11.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text(date, color = Color(0xFFAFCAD4), fontSize = 11.sp)
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        hm,
+                        style = TextStyle(
+                            color = Color(0xFFF6FCFF),
+                            fontSize = 44.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.SansSerif,
+                            fontFeatureSettings = "tnum",
+                            letterSpacing = (-1).sp
+                        )
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Box(
+                        Modifier
+                            .padding(bottom = 9.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.White.copy(alpha = 0.09f))
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            sec,
+                            style = TextStyle(
+                                color = Color(0xFF3AC9FF),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.SansSerif,
+                                fontFeatureSettings = "tnum"
+                            )
+                        )
+                    }
+                }
             }
-            Text(date, color = ui.muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun FocusPill(vm: RailwayViewModel, train: Train?, ui: UiColors, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    Surface(
+        shape = shape,
+        color = ui.cardSolid.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, ui.border),
+        shadowElevation = 3.dp,
+        modifier = modifier
+            .clip(shape)
+            .clickable {
+                if (vm.follow) {
+                    vm.follow = false
+                    train?.let { vm.fitRoute(it, centered = true) }
+                } else {
+                    vm.follow = true
+                    vm.focusSelectedTrain()
+                }
+            }
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(if (vm.follow) ui.ok else ui.faint))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (vm.follow) "焦点：列车" else "焦点：全程",
+                color = if (vm.follow) ui.accent else ui.muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
@@ -347,12 +387,6 @@ private fun TrainDetailCard(vm: RailwayViewModel, ui: UiColors) {
                     Text(meta, color = ui.muted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "${dateOfDayNum(day)} 周${WEEKDAYS[weekdayOfDayNum(day)]}",
-                color = ui.faint,
-                fontSize = 10.sp
-            )
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (status == "跟踪中") ui.ok else ui.faint))
