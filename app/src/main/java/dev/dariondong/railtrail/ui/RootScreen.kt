@@ -297,6 +297,9 @@ fun RootScreen(vm: RailwayViewModel) {
                 }
             }
         }
+        if (vm.clockMode) {
+            ClockModeScreen(vm) { vm.clockMode = false }
+        }
     }
 
     if (showAbout) {

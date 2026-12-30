@@ -372,6 +372,7 @@ fun TrainPanel(vm: RailwayViewModel, ui: UiColors, modifier: Modifier = Modifier
                     enabled = existingSubscription != null || rel <= t.end,
                 )
                 SmallButton("跟随", { vm.toggleFollow() }, ui, selected = vm.follow)
+                SmallButton("大时钟", { vm.clockMode = true }, ui, selected = vm.clockMode)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(ui.border))
             Row(

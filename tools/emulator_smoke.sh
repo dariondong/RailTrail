@@ -129,6 +129,14 @@ if tap_by_text "车次、车站" any; then
     adb shell input keyevent KEYCODE_BACK
     sleep 1
   fi
+  # Full-screen landscape clock while tracking the selected train.
+  if tap_by_text "大时钟" any; then
+    sleep 3
+    shot 05g-clock.png
+    capture_ui screens/ui-clock.xml
+    adb shell input keyevent KEYCODE_BACK
+    sleep 3
+  fi
   # Subscribe to this train (full journey) and verify the ongoing notification.
   if tap_by_text "订阅" any; then
     sleep 2

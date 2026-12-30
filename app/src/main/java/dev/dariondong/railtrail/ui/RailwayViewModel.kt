@@ -137,6 +137,7 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
     var speed by mutableStateOf(1)
     var live by mutableStateOf(true)
     var follow by mutableStateOf(false)
+    var clockMode by mutableStateOf(false)
     var playbackSpeed by mutableStateOf(240)
     var playbackOf by mutableStateOf<Train?>(null)
 
