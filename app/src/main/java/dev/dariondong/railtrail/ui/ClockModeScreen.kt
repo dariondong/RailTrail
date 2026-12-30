@@ -285,6 +285,7 @@ private fun TrainDetailCard(vm: RailwayViewModel, ui: UiColors) {
         else -> ""
     }
     val currentText = when {
+        rel < train.start -> "始发：${S(0)}"
         cur >= 0 && next >= 0 -> "当前：${S(cur)} · 下一站：${S(next)}"
         cur >= 0 -> "当前：${S(cur)}"
         next >= 0 -> "下一站：${S(next)}"
