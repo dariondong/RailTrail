@@ -20,8 +20,8 @@ android {
         applicationId = "dev.dariondong.railtrail"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "2.2.10"
+        versionCode = 29
+        versionName = "2.2.11"
     }
 
     signingConfigs {
