@@ -179,11 +179,13 @@ private fun ClockCard(ui: UiColors) {
                 Spacer(Modifier.width(5.dp))
                 Text(
                     sec,
-                    color = ui.accent,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.SansSerif,
-                    fontFeatureSettings = "tnum",
+                    style = TextStyle(
+                        color = ui.accent,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.SansSerif,
+                        fontFeatureSettings = "tnum"
+                    ),
                     modifier = Modifier.padding(bottom = 7.dp)
                 )
             }
