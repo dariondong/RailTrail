@@ -74,7 +74,7 @@ fun ClockModeScreen(vm: RailwayViewModel, onClose: () -> Unit) {
         val oldBehavior = controller?.systemBarsBehavior
         val oldKeepOn = ((window?.attributes?.flags ?: 0) and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        vm.follow = true
+        vm.follow = false
         if (window != null && controller != null) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -123,6 +123,29 @@ fun ClockModeScreen(vm: RailwayViewModel, onClose: () -> Unit) {
                             Text("跟踪模式", color = ui.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.weight(1f))
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (vm.follow) ui.active else ui.input)
+                                .clickable {
+                                    if (vm.follow) {
+                                        vm.follow = false
+                                        trackedTrain?.let { vm.fitRoute(it, centered = true) }
+                                    } else {
+                                        vm.follow = true
+                                        vm.focusSelectedTrain()
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                if (vm.follow) "焦点：列车" else "焦点：全程",
+                                color = if (vm.follow) ui.accent else ui.muted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         Row(
                             Modifier
                                 .clip(RoundedCornerShape(50))

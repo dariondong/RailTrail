@@ -679,6 +679,25 @@ class RailwayViewModel(application: Application) : AndroidViewModel(application)
         if (cam != null) animateCamera(cam, 600)
     }
 
+    /** Center the camera on the selected train, or on its origin/terminal before/after the run. */
+    fun focusSelectedTrain() {
+        val m = model ?: return
+        val t = selectedTrain ?: return
+        val rel = (timeMs - dayStartMs(selectedDay)) / 60000.0
+        val st = m.state(t, rel)
+        val station = when {
+            st != null -> null
+            rel > t.end -> m.stations[t.st[t.n - 1]]
+            else -> m.stations[t.st[0]]
+        }
+        if (st != null) {
+            camera = focusCamera(st.lon, st.lat, max(camera.zoom, 7.0))
+            dirty = true
+        } else if (station?.lon != null && station.lat != null) {
+            animateCamera(focusCamera(station.lon, station.lat, max(camera.zoom, 7.0)), 500)
+        }
+    }
+
     fun onMapTap(x: Float, y: Float, w: Int, h: Int, thresholdPx: Float) {
         val m = model ?: return
         val f = frame
