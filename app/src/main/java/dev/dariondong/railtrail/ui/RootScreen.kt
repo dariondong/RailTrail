@@ -203,6 +203,7 @@ fun RootScreen(vm: RailwayViewModel) {
     }
 
     Box(Modifier.fillMaxSize().background(ui.background)) {
+        if (!vm.clockMode) {
         if (vm.loading) {
             LoadingScreen(vm, ui)
         } else if (vm.error != null) {
@@ -296,6 +297,7 @@ fun RootScreen(vm: RailwayViewModel) {
                     tab = newTab
                 }
             }
+        }
         }
         if (vm.clockMode) {
             ClockModeScreen(vm) { vm.clockMode = false }

@@ -131,7 +131,10 @@ if tap_by_text "车次、车站" any; then
   fi
   # Full-screen landscape clock while tracking the selected train.
   if tap_by_text "大时钟" any; then
-    sleep 3
+    sleep 2
+    if tap_by_text "Got it" any; then
+      sleep 1
+    fi
     shot 05g-clock.png
     capture_ui screens/ui-clock.xml
     adb shell input keyevent KEYCODE_BACK
